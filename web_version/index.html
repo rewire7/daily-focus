@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Daily Focus</title>
-  <link rel="stylesheet" href="style.css?v=20261229">
+  <link rel="stylesheet" href="style.css?v=20261229b">
 </head>
 <body>
   <div id="auth-screen" class="auth-screen hidden">
@@ -12,7 +12,10 @@
     <p class="auth-desc">로그인하면 집·회사·휴대폰 어디서든 같은 할 일 목록이 보입니다.</p>
     <form id="auth-form" class="auth-form">
       <input type="email" id="auth-email" placeholder="이메일" aria-label="이메일" autocomplete="email" required>
-      <input type="password" id="auth-password" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호" autocomplete="current-password" minlength="6" required>
+      <div class="password-field">
+        <input type="password" id="auth-password" placeholder="비밀번호 (6자 이상)" aria-label="비밀번호" autocomplete="current-password" minlength="6" required>
+        <button type="button" class="item-btn password-toggle-btn" aria-label="비밀번호 보기" title="비밀번호 보기" aria-pressed="false"></button>
+      </div>
       <button type="submit" id="auth-login-btn" class="btn btn-primary">로그인</button>
       <button type="button" id="auth-signup-btn" class="btn">처음이면 회원가입</button>
       <button type="button" id="auth-reset-btn" class="link-btn">비밀번호를 잊으셨나요?</button>
@@ -74,7 +77,7 @@
 
       <main class="content">
         <form id="add-form" class="add-form">
-          <input type="text" id="add-input" placeholder="할 일을 입력하세요" aria-label="새 할 일 입력" maxlength="200" autocomplete="off">
+          <textarea id="add-input" class="title-input" rows="1" placeholder="할 일을 입력하세요" aria-label="새 할 일 입력" maxlength="200" autocomplete="off" enterkeyhint="done"></textarea>
           <button type="submit" class="btn btn-primary">추가</button>
           <div class="add-options">
             <select id="add-category" class="add-category" aria-label="카테고리 선택">
@@ -141,9 +144,13 @@
   <dialog id="password-dialog" class="dialog" aria-labelledby="password-dialog-title">
     <h2 id="password-dialog-title">새 비밀번호 정하기</h2>
     <form id="password-form">
-      <label class="field">새 비밀번호 (6자 이상)
-        <input type="password" id="new-password" autocomplete="new-password" minlength="6" required>
-      </label>
+      <div class="field">
+        <label for="new-password">새 비밀번호 (6자 이상)</label>
+        <div class="password-field">
+          <input type="password" id="new-password" autocomplete="new-password" minlength="6" required>
+          <button type="button" class="item-btn password-toggle-btn" aria-label="비밀번호 보기" title="비밀번호 보기" aria-pressed="false"></button>
+        </div>
+      </div>
       <p id="password-message" class="auth-message is-error hidden" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" id="password-later-btn" class="btn">나중에</button>
@@ -188,6 +195,6 @@
     <button id="toast-undo-btn" class="toast-undo-btn" aria-label="실행 취소">실행 취소</button>
   </div>
 
-  <script src="app.js?v=20261229"></script>
+  <script src="app.js?v=20261229b"></script>
 </body>
 </html>
