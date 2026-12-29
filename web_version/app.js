@@ -366,6 +366,7 @@ function applyRemoteRow(row, legacyTodos) {
 }
 
 // localStorage → state.filters 복원. 값이 유효하지 않으면 기본값을 유지한다.
+// 보기(오늘/중요)는 복원하지 않는다. 빈 보기로 시작하면 할 일이 모두 지워진 것처럼 보이기 때문이다.
 function loadFilters() {
   try {
     const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
@@ -377,9 +378,6 @@ function loadFilters() {
     }
     if (parsed && VALID_STATUS_FILTERS.includes(parsed.status)) {
       state.filters.status = parsed.status;
-    }
-    if (parsed && VALID_VIEW_FILTERS.includes(parsed.view)) {
-      state.filters.view = parsed.view;
     }
   } catch (err) {
     console.error('저장된 필터를 불러오지 못했습니다. 기본값으로 시작합니다.', err);
@@ -393,6 +391,14 @@ function saveFilters() {
   } catch (err) {
     console.error('필터를 저장하지 못했습니다.', err);
   }
+}
+
+// 보기·필터·검색을 모두 풀어 전체 목록이 보이게 한다.
+function resetFilters() {
+  state.filters = { ...state.filters, view: 'all', category: 'all', status: 'all' };
+  state.searchQuery = '';
+  document.getElementById('search-input').value = '';
+  saveFilters();
 }
 
 // ===== 분류설정 =====
@@ -1074,6 +1080,7 @@ function importTodos(parsed) {
   finalizePendingDelete();
   state.todos = parsed.todos;
   state.editingId = null;
+  resetFilters(); // 가져온 할 일이 필터에 가려지지 않게 한다.
   saveState();
   render();
 }
@@ -1411,16 +1418,18 @@ function undoDelete() {
 // ===== 필터링 / 정렬 / 진행률 계산 =====
 // 보기·카테고리·상태 필터와 검색어를 교집합(AND)으로 적용한다.
 function getFilteredTodos() {
+  const { status } = state.filters;
+  return getTodosInScope().filter((todo) => status === 'all' || (status === 'completed') === todo.completed);
+}
+
+// 완료 상태를 뺀 나머지 조건(보기·카테고리·검색)에 맞는 항목을 반환한다.
+function getTodosInScope() {
   const query = state.searchQuery.trim().toLowerCase();
   return state.todos.filter((todo) => {
     const matchesCategory =
       state.filters.category === 'all' || todo.category === state.filters.category;
-    const matchesStatus =
-      state.filters.status === 'all' ||
-      (state.filters.status === 'active' && !todo.completed) ||
-      (state.filters.status === 'completed' && todo.completed);
     const matchesQuery = todo.title.toLowerCase().includes(query);
-    return matchesCategory && matchesStatus && matchesQuery && matchesView(todo, state.filters.view);
+    return matchesCategory && matchesQuery && matchesView(todo, state.filters.view);
   });
 }
 
@@ -1562,8 +1571,9 @@ function renderCategoryProgress() {
 
 // 상태 필터 탭에 표시할 개수. 카테고리 필터와 무관하게 항상 전체 데이터 기준이다.
 function getStatusCounts() {
-  const done = state.todos.filter((t) => t.completed).length;
-  return { all: state.todos.length, active: state.todos.length - done, completed: done };
+  const todos = getTodosInScope();
+  const done = todos.filter((t) => t.completed).length;
+  return { all: todos.length, active: todos.length - done, completed: done };
 }
 
 // 보기 탭에 표시할 개수. 아직 남은 일만 센다.
@@ -1767,6 +1777,21 @@ function renderEmptyMessage(listEl, message) {
   emptyEl.className = 'empty-message';
   emptyEl.textContent = message;
   listEl.appendChild(emptyEl);
+  return emptyEl;
+}
+
+// 할 일은 있지만 조건에 가려졌을 때, 지워진 것이 아님을 알리고 전체를 볼 수 있는 버튼을 보여준다.
+function renderFilteredOutMessage(listEl) {
+  const { view } = state.filters;
+  const target = view === 'all' ? '조건에' : `'${VIEW_FILTER_LABELS[view]}' 보기에`;
+  const emptyEl = renderEmptyMessage(listEl, `${target} 맞는 할 일이 없습니다.`);
+
+  const btnEl = document.createElement('button');
+  btnEl.type = 'button';
+  btnEl.className = 'btn show-all-btn';
+  btnEl.dataset.action = 'show-all';
+  btnEl.textContent = `전체 할 일 ${state.todos.length}개 보기`;
+  emptyEl.appendChild(btnEl);
 }
 
 // 목록 영역(getFilteredTodos()의 결과) 전체를 매번 통째로 다시 그린다.
@@ -1782,7 +1807,7 @@ function renderList() {
   const visibleTodos = sortTodos(getFilteredTodos());
 
   if (visibleTodos.length === 0) {
-    renderEmptyMessage(listEl, '조건에 맞는 할 일이 없습니다.');
+    renderFilteredOutMessage(listEl);
     return;
   }
 
@@ -2056,6 +2081,9 @@ function setupListEvents() {
       toggleImportant(id);
     } else if (action === 'schedule') {
       openScheduleDialog(id);
+    } else if (action === 'show-all') {
+      resetFilters();
+      render();
     }
   });
 
