@@ -24,6 +24,7 @@
       <h1>📋 Daily Focus</h1>
       <div class="header-actions">
         <button type="button" id="theme-toggle-btn" class="header-btn theme-toggle-btn" aria-label="다크 모드로 전환" aria-pressed="false">🌙</button>
+        <button type="button" id="classify-settings-btn" class="header-btn" aria-haspopup="dialog">분류설정</button>
         <button type="button" id="export-btn" class="header-btn" aria-label="내보내기">내보내기</button>
         <button type="button" id="import-btn" class="header-btn" aria-label="가져오기">가져오기</button>
         <input type="file" id="import-file-input" accept="application/json" class="hidden" aria-label="JSON 파일 선택">
@@ -65,6 +66,10 @@
         <option value="study">공부</option>
       </select>
       <button type="submit" aria-label="추가">추가</button>
+      <div id="category-suggestion" class="category-suggestion hidden" role="status">
+        <span id="category-suggestion-text"></span>
+        <button type="button" id="category-suggestion-apply" class="suggestion-apply-btn">적용</button>
+      </div>
     </form>
 
     <div id="filters" class="filters">
@@ -85,6 +90,37 @@
 
     <button id="clear-completed-btn" class="clear-completed-btn" aria-label="완료된 항목 삭제">완료된 항목 삭제</button>
   </div>
+
+  <dialog id="classify-dialog" class="classify-dialog" aria-labelledby="classify-dialog-title">
+    <h2 id="classify-dialog-title">분류설정</h2>
+    <label class="setting-row">
+      <span class="setting-text">
+        <strong>자동 분류 사용</strong>
+        <small>할 일을 입력하면 키워드를 찾아 카테고리를 자동으로 바꿉니다.</small>
+      </span>
+      <input type="checkbox" id="classify-enabled">
+    </label>
+    <label class="setting-row">
+      <span class="setting-text">
+        <strong>분류 제안 표시</strong>
+        <small>입력창 아래에 추천 카테고리와 신뢰도를 보여줍니다.</small>
+      </span>
+      <input type="checkbox" id="classify-suggestion">
+    </label>
+    <div class="setting-block">
+      <div class="setting-threshold-head">
+        <label for="classify-threshold"><strong>신뢰도 임계값</strong></label>
+        <output id="classify-threshold-value" for="classify-threshold"></output>
+      </div>
+      <input type="range" id="classify-threshold" min="30" max="100" step="5" aria-describedby="classify-threshold-help">
+      <small id="classify-threshold-help">신뢰도가 이 값 이상일 때만 자동으로 분류합니다. 여러 카테고리의 키워드가 섞일수록 신뢰도가 낮아집니다.</small>
+    </div>
+    <p class="setting-note">변경 즉시 이 기기에 저장됩니다.</p>
+    <div class="dialog-actions">
+      <button type="button" id="classify-reset-btn" class="header-btn">기본값으로</button>
+      <button type="button" id="classify-close-btn" class="header-btn dialog-close-btn">닫기</button>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast hidden" role="status">
     <span id="toast-message" class="toast-message"></span>

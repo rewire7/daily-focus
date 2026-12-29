@@ -13,6 +13,7 @@ const STORAGE_VERSION = 1;
 const SESSION_STORAGE_KEY = 'dailyfocus.session.v1';
 const FILTERS_STORAGE_KEY = 'dailyfocus.filters.v1';
 const THEME_STORAGE_KEY = 'dailyfocus.theme.v1';
+const CLASSIFY_STORAGE_KEY = 'dailyfocus.classify.v1';
 const VALID_THEMES = ['light', 'dark'];
 const UNDO_DURATION_MS = 3000;
 
@@ -67,6 +68,11 @@ const CATEGORY_KEYWORDS = {
   ],
 };
 
+// 분류설정 기본값과 신뢰도 임계값(%)의 허용 범위. 범위는 index.html 슬라이더의 min/max와 같아야 한다.
+const DEFAULT_CLASSIFY_SETTINGS = { enabled: true, showSuggestion: true, threshold: 50 };
+const CLASSIFY_THRESHOLD_MIN = 30;
+const CLASSIFY_THRESHOLD_MAX = 100;
+
 const VALID_CATEGORY_FILTERS = ['all', ...CATEGORY_ORDER];
 const VALID_STATUS_FILTERS = ['all', 'active', 'completed'];
 const STATUS_FILTER_LABELS = { all: '전체', active: '미완료', completed: '완료' };
@@ -81,6 +87,11 @@ let state = {
   },
   editingId: null, // 인라인 편집 중인 항목 id. 동시에 하나만 편집 가능하다.
   theme: 'light', // 'light' | 'dark'. 실제 초기값은 loadTheme()에서 저장된 값/시스템 설정으로 덮어써진다.
+  classify: { ...DEFAULT_CLASSIFY_SETTINGS }, // 분류설정. 기기별 화면 설정이다.
+  addForm: {
+    isCategoryManual: false, // 사용자가 카테고리를 직접 골랐으면 자동 분류가 덮어쓰지 않는다.
+    fallbackCategory: 'work', // 자동 분류되지 않을 때의 기본 카테고리
+  },
   user: null, // 로그인한 사용자 { id, email }. null이면 로그인 화면을 보여준다.
 };
 
@@ -115,24 +126,28 @@ function getCategoryInfo(value) {
   return CATEGORIES.find((c) => c.value === value) || CATEGORIES[0];
 }
 
-// 제목에 포함된 키워드를 기준으로 카테고리를 추정한다. 일치하는 키워드가 없으면 null을 반환한다.
+// 제목에 포함된 키워드를 기준으로 카테고리와 신뢰도(%)를 추정한다. 일치하는 키워드가 없으면 null을 반환한다.
+// 신뢰도 = 1위 카테고리 점수 / 전체 카테고리 점수 합. 한 카테고리의 키워드만 있으면 100%다.
 function detectCategoryByKeyword(title) {
   const lowerTitle = title.toLowerCase();
   let bestCategory = null;
   let bestScore = 0;
+  let totalScore = 0;
   for (const category of CATEGORY_ORDER) {
     // 일치한 키워드의 글자 수 합을 점수로 쓴다. 긴(구체적인) 키워드가 이기도록 하기 위함이다.
     // 예: '실적발표'는 공부 '실적발표'(4)가 업무 '발표'(2)보다 높아 공부로 분류된다.
     const score = CATEGORY_KEYWORDS[category]
       .filter((keyword) => lowerTitle.includes(keyword.toLowerCase()))
       .reduce((sum, keyword) => sum + keyword.length, 0);
+    totalScore += score;
     // 같은 점수면 앞선 카테고리를 유지하므로 동점일 때는 업무가 우선한다.
     if (score > bestScore) {
       bestCategory = category;
       bestScore = score;
     }
   }
-  return bestCategory;
+  if (!bestCategory) return null;
+  return { category: bestCategory, confidence: Math.round((bestScore / totalScore) * 100) };
 }
 
 // ===== 기기 캐시 (localStorage) =====
@@ -235,6 +250,94 @@ function saveFilters() {
   } catch (err) {
     console.error('필터를 저장하지 못했습니다.', err);
   }
+}
+
+// ===== 분류설정 =====
+// 임계값이 허용 범위 안의 숫자인지 검사한다.
+function isValidThreshold(value) {
+  return Number.isFinite(value) && value >= CLASSIFY_THRESHOLD_MIN && value <= CLASSIFY_THRESHOLD_MAX;
+}
+
+// localStorage → state.classify 복원. 유효하지 않은 값은 기본값을 유지한다.
+function loadClassifySettings() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CLASSIFY_STORAGE_KEY));
+    if (!parsed) return;
+    if (typeof parsed.enabled === 'boolean') state.classify.enabled = parsed.enabled;
+    if (typeof parsed.showSuggestion === 'boolean') state.classify.showSuggestion = parsed.showSuggestion;
+    if (isValidThreshold(parsed.threshold)) state.classify.threshold = parsed.threshold;
+  } catch (err) {
+    console.error('저장된 분류설정을 불러오지 못했습니다. 기본값으로 시작합니다.', err);
+  }
+}
+
+// state.classify → localStorage 저장. 필터처럼 기기별 설정이라 클라우드에 올리지 않는다.
+function saveClassifySettings() {
+  try {
+    localStorage.setItem(CLASSIFY_STORAGE_KEY, JSON.stringify(state.classify));
+  } catch (err) {
+    console.error('분류설정을 저장하지 못했습니다.', err);
+  }
+}
+
+// 설정 일부를 바꾸고 저장한 뒤, 설정 창과 입력 중인 할 일에 바로 반영한다.
+function updateClassifySettings(changes) {
+  Object.assign(state.classify, changes);
+  saveClassifySettings();
+  renderClassifySettings();
+  renderAddFormCategory();
+}
+
+// 설정 창의 입력 요소를 state.classify에 맞춘다.
+function renderClassifySettings() {
+  const { enabled, showSuggestion, threshold } = state.classify;
+  const thresholdEl = document.getElementById('classify-threshold');
+  document.getElementById('classify-enabled').checked = enabled;
+  document.getElementById('classify-suggestion').checked = showSuggestion;
+  thresholdEl.value = String(threshold);
+  thresholdEl.disabled = !enabled; // 자동 분류를 끄면 임계값은 쓰이지 않는다.
+  document.getElementById('classify-threshold-value').textContent = `${threshold}%`;
+}
+
+// 입력 중인 제목을 분류해 카테고리 선택과 제안 문구를 갱신한다. 직접 고른 카테고리는 건드리지 않는다.
+function renderAddFormCategory() {
+  const { isCategoryManual, fallbackCategory } = state.addForm;
+  if (isCategoryManual) {
+    renderCategorySuggestion(null, false);
+    return;
+  }
+
+  const detected = detectCategoryByKeyword(document.getElementById('add-input').value);
+  const isApplied =
+    Boolean(detected) && state.classify.enabled && detected.confidence >= state.classify.threshold;
+  // 자동 분류되지 않으면 기본값으로 되돌려, 직전 분류 결과가 다음 항목에 남지 않게 한다.
+  document.getElementById('add-category').value = isApplied ? detected.category : fallbackCategory;
+  renderCategorySuggestion(detected, isApplied);
+}
+
+// 입력창 아래 제안 문구를 그린다. 자동으로 적용되지 않은 제안에만 "적용" 버튼을 보여준다.
+function renderCategorySuggestion(detected, isApplied) {
+  const isVisible = Boolean(detected) && state.classify.showSuggestion;
+  document.getElementById('category-suggestion').classList.toggle('hidden', !isVisible);
+  if (!isVisible) return;
+
+  const { label } = getCategoryInfo(detected.category);
+  const prefix = isApplied ? '자동 분류' : '추천';
+  document.getElementById('category-suggestion-text').textContent =
+    `💡 ${prefix}: ${label} (신뢰도 ${detected.confidence}%)`;
+  document.getElementById('category-suggestion-apply').classList.toggle('hidden', isApplied);
+}
+
+// 제안된 카테고리를 이번 항목에만 적용한다. 다음 항목의 기본 카테고리는 바꾸지 않는다.
+function applyCategorySuggestion() {
+  const inputEl = document.getElementById('add-input');
+  const detected = detectCategoryByKeyword(inputEl.value);
+  if (!detected) return;
+
+  document.getElementById('add-category').value = detected.category;
+  state.addForm.isCategoryManual = true;
+  renderAddFormCategory();
+  inputEl.focus();
 }
 
 // ===== 세션 (로그인 토큰) =====
@@ -1272,19 +1375,14 @@ function setupAddFormEvents() {
 
   // 사용자가 카테고리를 직접 바꾸면, 자동 분류가 그 선택을 덮어쓰지 않도록 막는다.
   // 직접 고른 카테고리는 키워드가 없을 때의 기본값이 되어 같은 카테고리 연속 입력에 쓰인다.
-  let isCategoryManuallySet = false;
-  let fallbackCategory = 'work';
   categorySelectEl.addEventListener('change', () => {
-    isCategoryManuallySet = true;
-    fallbackCategory = categorySelectEl.value;
+    state.addForm.isCategoryManual = true;
+    state.addForm.fallbackCategory = categorySelectEl.value;
+    renderAddFormCategory();
   });
 
-  // 입력하는 동안 키워드를 감지해 카테고리를 맞춘다. 키워드가 없으면 기본값으로 되돌린다.
-  // (직전 항목의 자동 분류 결과가 다음 항목에 남아 잘못 저장되는 것을 막는다)
-  inputEl.addEventListener('input', () => {
-    if (isCategoryManuallySet) return;
-    categorySelectEl.value = detectCategoryByKeyword(inputEl.value) || fallbackCategory;
-  });
+  inputEl.addEventListener('input', renderAddFormCategory);
+  document.getElementById('category-suggestion-apply').addEventListener('click', applyCategorySuggestion);
 
   formEl.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1298,8 +1396,8 @@ function setupAddFormEvents() {
     addTodo(title.trim(), categorySelectEl.value || 'work');
     inputEl.value = '';
     inputEl.focus();
-    isCategoryManuallySet = false; // 다음 입력을 위해 자동 분류를 다시 활성화한다.
-    categorySelectEl.value = fallbackCategory; // 직접 고른 카테고리가 있으면 유지, 없으면 업무
+    state.addForm.isCategoryManual = false; // 다음 입력을 위해 자동 분류를 다시 활성화한다.
+    renderAddFormCategory();
   });
 }
 
@@ -1410,6 +1508,29 @@ function setupThemeEvents() {
   document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
 }
 
+// 분류설정 창의 열기/닫기와 설정 변경 이벤트를 연결한다. Esc로 닫기는 dialog가 기본 지원한다.
+function setupClassifySettingsEvents() {
+  const dialogEl = document.getElementById('classify-dialog');
+  document.getElementById('classify-settings-btn').addEventListener('click', () => {
+    renderClassifySettings();
+    dialogEl.showModal();
+  });
+  document.getElementById('classify-close-btn').addEventListener('click', () => dialogEl.close());
+  document.getElementById('classify-reset-btn').addEventListener('click', () => {
+    updateClassifySettings(DEFAULT_CLASSIFY_SETTINGS);
+  });
+
+  document.getElementById('classify-enabled').addEventListener('change', (event) => {
+    updateClassifySettings({ enabled: event.target.checked });
+  });
+  document.getElementById('classify-suggestion').addEventListener('change', (event) => {
+    updateClassifySettings({ showSuggestion: event.target.checked });
+  });
+  document.getElementById('classify-threshold').addEventListener('input', (event) => {
+    updateClassifySettings({ threshold: Number(event.target.value) });
+  });
+}
+
 // 위에서 정의한 모든 이벤트 등록 함수를 한 번씩 호출한다.
 function setupEvents() {
   setupAddFormEvents();
@@ -1419,13 +1540,15 @@ function setupEvents() {
   setupFilterEvents();
   setupImportExportEvents();
   setupThemeEvents();
+  setupClassifySettingsEvents();
   setupAuthEvents();
 }
 
 // ===== 초기화 =====
-// 필터·테마를 복원하고 이벤트를 등록한 뒤, 로그인 상태에 맞는 화면을 보여준다.
+// 필터·분류설정·테마를 복원하고 이벤트를 등록한 뒤, 로그인 상태에 맞는 화면을 보여준다.
 function init() {
   loadFilters();
+  loadClassifySettings();
   loadTheme();
   applyTheme();
   setupEvents();

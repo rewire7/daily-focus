@@ -156,6 +156,7 @@ h1 {
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -447,6 +448,7 @@ h1 {
    ========================================================= */
 .add-form {
   display: flex;
+  flex-wrap: wrap; /* 분류 제안 문구가 입력줄 아래로 내려가도록 한다 */
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
@@ -498,6 +500,124 @@ h1 {
 }
 
 .add-form button:hover {
+  background: var(--color-primary-hover);
+}
+
+/* 분류 제안 문구: 추천 카테고리 + 신뢰도 + (자동 적용 안 됐을 때) 적용 버튼 */
+.category-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-basis: 100%;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.add-form .suggestion-apply-btn {
+  flex: none;
+  width: auto;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+}
+
+.add-form .suggestion-apply-btn:hover {
+  background: var(--color-bg);
+}
+
+/* =========================================================
+   분류설정 창
+   ========================================================= */
+.classify-dialog {
+  width: calc(100% - var(--space-6));
+  max-width: 420px;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.classify-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.classify-dialog h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.classify-dialog small {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.classify-dialog input {
+  accent-color: var(--color-primary);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.setting-text {
+  flex: 1;
+}
+
+.setting-row input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.setting-block {
+  padding: var(--space-3) 0;
+}
+
+.setting-threshold-head {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-block input {
+  width: 100%;
+  min-height: var(--tap-target);
+  margin: 0;
+}
+
+.setting-block input:disabled {
+  opacity: 0.45;
+}
+
+.setting-note {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.dialog-close-btn {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.dialog-close-btn:hover {
+  border-color: var(--color-primary-hover);
   background: var(--color-primary-hover);
 }
 
@@ -833,7 +953,12 @@ h1 {
   .add-form {
     grid-area: addform;
     flex-direction: column;
+    flex-wrap: nowrap;
     margin-bottom: 0;
+  }
+
+  .category-suggestion {
+    flex-basis: auto;
   }
 
   .add-form input,
