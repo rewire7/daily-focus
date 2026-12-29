@@ -822,6 +822,11 @@ button {
   text-align: center;
 }
 
+.show-all-btn {
+  display: block;
+  margin: 16px auto 0;
+}
+
 .clear-completed-btn {
   display: block;
   min-height: var(--tap-target);
