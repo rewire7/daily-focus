@@ -91,6 +91,8 @@ const ICON_PATHS = {
   drag: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   repeat: 'M5 11V9a2.5 2.5 0 0 1 2.5-2.5H19M16 3.5l3 3-3 3M19 13v2a2.5 2.5 0 0 1-2.5 2.5H5M8 20.5l-3-3 3-3',
   moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
+  eye: 'M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  'eye-off': 'M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 19.5l15-15',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
 };
 
@@ -833,6 +835,7 @@ function readAuthInputs() {
 
 // 로그인 버튼(폼 제출) 처리.
 async function handleLogin() {
+  hidePasswords();
   const inputs = readAuthInputs();
   if (!inputs) return;
 
@@ -851,6 +854,7 @@ async function handleLogin() {
 
 // 회원가입 버튼 처리.
 async function handleSignup() {
+  hidePasswords();
   const inputs = readAuthInputs();
   if (!inputs) return;
 
@@ -894,6 +898,7 @@ async function handlePasswordResetRequest() {
 
 // 새 비밀번호 저장 처리. 성공하면 창을 닫고 알린다.
 async function handlePasswordUpdate() {
+  hidePasswords();
   const inputEl = document.getElementById('new-password');
   const messageEl = document.getElementById('password-message');
   const submitEl = document.getElementById('password-save-btn');
@@ -911,8 +916,34 @@ async function handlePasswordUpdate() {
   }
 }
 
+// 비밀번호 입력칸을 보이거나 가리고, 눈 버튼의 모양과 설명을 맞춘다.
+function setPasswordVisible(btnEl, isVisible) {
+  const label = isVisible ? '비밀번호 가리기' : '비밀번호 보기';
+  btnEl.parentElement.querySelector('input').type = isVisible ? 'text' : 'password';
+  btnEl.textContent = '';
+  btnEl.appendChild(createIcon(isVisible ? 'eye-off' : 'eye'));
+  btnEl.setAttribute('aria-label', label);
+  btnEl.title = label;
+  btnEl.setAttribute('aria-pressed', String(isVisible));
+}
+
+// 비밀번호를 모두 다시 가린다. 보이는 채로 화면에 남지 않도록 제출하거나 창을 닫을 때 호출한다.
+function hidePasswords() {
+  document.querySelectorAll('.password-toggle-btn').forEach((btnEl) => setPasswordVisible(btnEl, false));
+}
+
+// 눈 버튼을 누를 때마다 비밀번호 보기/가리기를 바꾼다.
+function setupPasswordToggleEvents() {
+  hidePasswords();
+  document.addEventListener('click', (event) => {
+    const btnEl = event.target.closest('.password-toggle-btn');
+    if (btnEl) setPasswordVisible(btnEl, btnEl.getAttribute('aria-pressed') !== 'true');
+  });
+}
+
 // 로그인 폼·회원가입·로그아웃 버튼과 창 복귀 시 동기화 이벤트를 연결한다.
 function setupAuthEvents() {
+  setupPasswordToggleEvents();
   document.getElementById('auth-form').addEventListener('submit', (event) => {
     event.preventDefault();
     handleLogin();
@@ -924,6 +955,7 @@ function setupAuthEvents() {
     handlePasswordUpdate();
   });
   document.getElementById('password-later-btn').addEventListener('click', () => {
+    hidePasswords();
     document.getElementById('password-dialog').close();
   });
 
@@ -1751,9 +1783,12 @@ function renderTodoItem(todo) {
   let titleAreaEl;
 
   if (isEditing) {
-    titleAreaEl = document.createElement('input');
-    titleAreaEl.type = 'text';
-    titleAreaEl.className = 'todo-edit-input';
+    itemEl.classList.add('is-editing');
+    titleAreaEl = document.createElement('textarea');
+    titleAreaEl.rows = 1;
+    titleAreaEl.className = 'title-input todo-edit-input';
+    titleAreaEl.enterKeyHint = 'done';
+    titleAreaEl.setAttribute('aria-label', '할 일 제목 수정');
     titleAreaEl.value = todo.title;
     titleAreaEl.maxLength = 200;
     titleAreaEl.dataset.id = todo.id;
@@ -1818,8 +1853,10 @@ function renderList() {
   if (state.editingId) {
     const editInputEl = listEl.querySelector('.todo-edit-input');
     if (editInputEl) {
+      fitTitleInput(editInputEl);
       editInputEl.focus();
-      editInputEl.select();
+      // 바로 이어 쓸 수 있게 커서를 글 끝에 둔다. 전체 선택은 실수로 글이 통째로 지워지기 쉽다.
+      editInputEl.setSelectionRange(editInputEl.value.length, editInputEl.value.length);
     }
   }
 }
@@ -2016,6 +2053,46 @@ function readAddFormOptions() {
   return { due, important: state.addForm.isImportant || view === 'important' };
 }
 
+// 제목 입력칸의 높이를 내용에 맞춰, 긴 제목도 가려지지 않고 모두 보이게 한다.
+function fitTitleInput(inputEl) {
+  inputEl.style.height = 'auto';
+  const borderHeight = inputEl.offsetHeight - inputEl.clientHeight;
+  inputEl.style.height = `${inputEl.scrollHeight + borderHeight}px`;
+}
+
+// 제목은 한 줄 글이므로 붙여넣기 등으로 들어온 줄바꿈을 공백으로 바꾼다.
+function removeLineBreaks(inputEl) {
+  if (!/[\r\n]/.test(inputEl.value)) return;
+  const cursor = inputEl.selectionStart;
+  inputEl.value = inputEl.value.replace(/[\r\n]/g, ' ');
+  inputEl.setSelectionRange(cursor, cursor);
+}
+
+// 추가·수정 입력칸의 공통 동작(높이 맞춤, Enter 처리)을 문서에 한 번만 연결한다.
+function setupTitleInputEvents() {
+  document.addEventListener('input', (event) => {
+    if (!event.target.matches('.title-input')) return;
+    removeLineBreaks(event.target);
+    fitTitleInput(event.target);
+  });
+
+  // Enter는 줄바꿈 대신 저장이다. keydown과 달리 한글 조합이 끝난 뒤 한 번만 발생하고 휴대폰 키보드에서도 동작한다.
+  document.addEventListener('beforeinput', (event) => {
+    const isEnter = ['insertLineBreak', 'insertParagraph'].includes(event.inputType);
+    if (!isEnter || !event.target.matches('.title-input')) return;
+    event.preventDefault();
+    if (event.target.id === 'add-input') {
+      document.getElementById('add-form').requestSubmit();
+    } else {
+      commitEdit(event.target.dataset.id, event.target.value);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.title-input').forEach(fitTitleInput);
+  });
+}
+
 // 추가 폼 제출(Enter 또는 버튼 클릭)을 처리한다.
 function setupAddFormEvents() {
   const formEl = document.getElementById('add-form');
@@ -2054,6 +2131,7 @@ function setupAddFormEvents() {
     state.addForm.isImportant = false;
     renderAddFormImportant();
     inputEl.value = '';
+    fitTitleInput(inputEl);
     inputEl.focus();
     state.addForm.isCategoryManual = false; // 다음 입력을 위해 자동 분류를 다시 활성화한다.
     renderAddFormCategory();
@@ -2104,15 +2182,12 @@ function setupListEvents() {
     moveTodoByStep(handleEl.dataset.id, event.key === 'ArrowUp' ? -1 : 1);
   });
 
-  // 편집 중 Enter → 저장, Esc → 취소.
+  // 편집 중 Esc → 취소. Enter 저장은 setupTitleInputEvents()가 처리한다.
   listEl.addEventListener('keydown', (event) => {
     const inputEl = event.target.closest('.todo-edit-input');
     if (!inputEl) return;
 
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      commitEdit(inputEl.dataset.id, inputEl.value);
-    } else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       event.preventDefault();
       cancelEditing();
     }
@@ -2307,6 +2382,7 @@ function setupClassifySettingsEvents() {
 
 // 위에서 정의한 모든 이벤트 등록 함수를 한 번씩 호출한다.
 function setupEvents() {
+  setupTitleInputEvents();
   setupAddFormEvents();
   setupListEvents();
   setupDragEvents();
