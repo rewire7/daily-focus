@@ -16,6 +16,7 @@ const THEME_STORAGE_KEY = 'dailyfocus.theme.v1';
 const CLASSIFY_STORAGE_KEY = 'dailyfocus.classify.v1';
 const VALID_THEMES = ['light', 'dark'];
 const UNDO_DURATION_MS = 3000;
+const MAX_SYNC_ATTEMPTS = 5; // 다른 기기와 저장이 겹쳤을 때 다시 합쳐서 시도하는 최대 횟수
 
 const CATEGORIES = [
   { value: 'work', label: '업무', color: '#3B82F6' },
@@ -107,11 +108,12 @@ let session = null;
 // 토큰 갱신이 동시에 여러 번 일어나지 않도록 진행 중인 갱신 Promise를 공유한다.
 let refreshPromise = null;
 
-// 클라우드 저장을 순서대로 처리하기 위한 대기열. 늦게 시작한 저장이 먼저 끝나 덮어쓰는 일을 막는다.
+// 클라우드 동기화를 순서대로 처리하기 위한 대기열. 동기화가 겹쳐 실행되는 일을 막는다.
 let saveQueue = Promise.resolve();
 
-// 마지막 클라우드 저장이 실패해 아직 올라가지 않은 변경이 있는지 여부.
-let hasUnsyncedChanges = false;
+// 마지막으로 클라우드와 일치했던 할 일 목록. 이 기기와 클라우드에서 각각 무엇이 바뀌었는지 가리는 기준이다.
+// state.todos와 다르면 아직 올라가지 않은 변경이 있다는 뜻이다. 기기 캐시에도 함께 저장한다.
+let syncedTodos = [];
 
 // ===== id 생성 =====
 // 생성시각 + 랜덤 4자리 문자열로 고유 id를 만든다.
@@ -165,12 +167,13 @@ function readLocalCache() {
   }
 }
 
-// 현재 사용자의 캐시가 있으면 state.todos로 복원한다.
+// 현재 사용자의 캐시가 있으면 할 일과 동기화 기준을 복원한다. 없으면 빈 목록에서 시작한다.
+// 기준이 없는 예전 형식의 캐시는 이미 동기화된 것으로 보고 클라우드 내용을 따른다.
 function loadCachedTodos() {
   const cache = readLocalCache();
-  if (cache && state.user && cache.userId === state.user.id) {
-    state.todos = cache.todos;
-  }
+  const isMine = Boolean(cache && state.user && cache.userId === state.user.id);
+  state.todos = isMine ? cache.todos : [];
+  syncedTodos = isMine && Array.isArray(cache.syncedTodos) ? cache.syncedTodos : cloneTodos(state.todos);
 }
 
 // 로그인 기능 도입 이전에 이 기기에만 저장돼 있던 할 일(userId 없음)을 반환한다.
@@ -180,10 +183,11 @@ function readLegacyLocalTodos() {
   return validateImportedData({ version: STORAGE_VERSION, todos: cache.todos }) ? [] : cache.todos;
 }
 
-// 현재 데이터를 기기 캐시에 저장한다. 실패해도 클라우드 저장에는 영향이 없어 로그만 남긴다.
-function writeLocalCache(payload) {
+// 현재 데이터와 동기화 기준을 기기 캐시에 저장한다. 실패해도 클라우드 저장에는 영향이 없어 로그만 남긴다.
+function writeLocalCache() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...payload, userId: state.user.id }));
+    const cache = { version: STORAGE_VERSION, todos: state.todos, syncedTodos, userId: state.user.id };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
   } catch (err) {
     console.error('기기 캐시에 저장하지 못했습니다.', err);
   }
@@ -198,31 +202,141 @@ function clearLocalCache() {
   }
 }
 
+// ===== 변경 비교 / 병합 =====
+// 원본과 연결이 끊긴 사본을 만든다.
+function cloneTodos(todos) {
+  return JSON.parse(JSON.stringify(todos));
+}
+
+// 두 할 일의 내용이 같은지 비교한다. DB(jsonb)가 필드 순서를 바꾸므로 필드별로 비교한다.
+function isSameTodo(a, b) {
+  if (!a || !b) return a === b;
+  const fields = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...fields].every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));
+}
+
+// 두 목록의 내용이 같은지 비교한다. 화면에서는 항상 정렬하므로 배열 순서는 무시한다.
+function isSameTodos(listA, listB) {
+  if (listA.length !== listB.length) return false;
+  const mapB = new Map(listB.map((t) => [t.id, t]));
+  return listA.every((t) => isSameTodo(t, mapB.get(t.id)));
+}
+
+// 아직 클라우드에 올라가지 않은 변경이 있는지 확인한다.
+function hasUnsyncedChanges() {
+  return !isSameTodos(state.todos, syncedTodos);
+}
+
+// 할 일 하나를 병합한다. 삭제된 쪽은 undefined로 받고, 삭제가 결과면 undefined를 반환한다.
+// 한쪽만 바꿨으면 바꾼 쪽을, 한쪽은 삭제하고 한쪽은 수정했으면 수정한 쪽을 남긴다.
+function mergeTodo(base, local, remote) {
+  if (isSameTodo(local, base)) return remote;
+  if (isSameTodo(remote, base)) return local;
+  if (!local || !remote || !base) return local || remote;
+
+  // 양쪽 모두 수정했으면 필드별로 합치고, 같은 필드를 바꿨으면 이 기기의 값을 쓴다.
+  const merged = { ...remote };
+  for (const field of Object.keys(local)) {
+    if (JSON.stringify(local[field]) !== JSON.stringify(base[field])) merged[field] = local[field];
+  }
+  return merged;
+}
+
+// 마지막 동기화 이후 이 기기(local)와 클라우드(remote)에서 바뀐 내용을 항목별로 합친다.
+function mergeTodos(base, local, remote) {
+  const baseMap = new Map(base.map((t) => [t.id, t]));
+  const localMap = new Map(local.map((t) => [t.id, t]));
+  const remoteMap = new Map(remote.map((t) => [t.id, t]));
+  const ids = new Set([...localMap.keys(), ...remoteMap.keys()]);
+  return [...ids]
+    .map((id) => mergeTodo(baseMap.get(id), localMap.get(id), remoteMap.get(id)))
+    .filter(Boolean);
+}
+
 // ===== 저장 =====
 // state → 기기 캐시 + 클라우드에 저장.
 // 호출부는 await 없이 saveState()만 호출한다(fire-and-forget). 실패해도 이 함수 안에서 배너로 알린다.
 function saveState() {
   if (!state.user) return Promise.resolve();
+  writeLocalCache();
+  return requestSync();
+}
 
-  // 대기열에서 기다리는 동안 state가 바뀌어도 이 시점 내용이 저장되도록 사본을 만든다.
-  const payload = JSON.parse(JSON.stringify({ version: STORAGE_VERSION, todos: state.todos }));
-  writeLocalCache(payload);
-  saveQueue = saveQueue.then(() => pushToCloud(payload));
+// 동기화를 대기열에 넣는다. 앞선 동기화가 끝난 뒤 실행된다.
+function requestSync(legacyTodos = []) {
+  saveQueue = saveQueue.then(() => runSync(legacyTodos));
   return saveQueue;
 }
 
-// 클라우드에 한 번 저장을 시도하고 결과를 배너로 알린다.
-async function pushToCloud(payload) {
+// 동기화를 한 번 실행하고 실패하면 배너로 알린다. 못 올린 변경은 기기 캐시에 남아 다음에 다시 시도된다.
+async function runSync(legacyTodos) {
   if (!state.user) return;
+  const userId = state.user.id;
   try {
-    await upsertRemoteDoc(payload);
-    hasUnsyncedChanges = false;
-    hideStorageWarning();
+    await syncWithCloud(userId, legacyTodos);
+    if (isCurrentUser(userId)) hideStorageWarning();
   } catch (err) {
-    console.error('클라우드에 저장하지 못했습니다.', err);
-    hasUnsyncedChanges = true;
-    showStorageWarning('클라우드에 저장하지 못했습니다. 인터넷 연결을 확인해주세요. (이 기기에는 임시 저장됨)');
+    console.error('클라우드와 동기화하지 못했습니다.', err);
+    if (isCurrentUser(userId)) showStorageWarning(getSyncErrorMessage(err));
   }
+}
+
+// 동기화를 시작한 사용자가 지금도 로그인해 있는지 확인한다.
+function isCurrentUser(userId) {
+  return Boolean(state.user) && state.user.id === userId;
+}
+
+// 동기화 실패 상황에 맞는 안내 문구를 고른다.
+function getSyncErrorMessage(err) {
+  if (err.isInvalidRemote) {
+    return '클라우드 데이터의 형식이 올바르지 않아 덮어쓰지 않고 멈췄습니다. 변경은 이 기기에만 저장됩니다.';
+  }
+  return hasUnsyncedChanges()
+    ? '클라우드에 저장하지 못했습니다. 인터넷 연결을 확인해주세요. (이 기기에는 임시 저장됨)'
+    : '클라우드에 연결하지 못해 이 기기에 저장된 사본을 보여주고 있습니다.';
+}
+
+// 클라우드를 읽고 → 이 기기의 변경과 합치고 → 달라졌으면 저장한다.
+// 그사이 다른 기기가 먼저 저장했으면 처음부터 다시 합친다.
+async function syncWithCloud(userId, legacyTodos) {
+  for (let attempt = 0; attempt < MAX_SYNC_ATTEMPTS; attempt += 1) {
+    const row = await fetchRemoteRow(userId);
+    if (!isCurrentUser(userId)) return;
+
+    applyRemoteRow(row, attempt === 0 ? legacyTodos : []);
+    if (row && !hasUnsyncedChanges()) return;
+
+    const todos = cloneTodos(state.todos);
+    const isSaved = await writeRemoteRow(userId, { version: STORAGE_VERSION, todos }, row);
+    if (!isCurrentUser(userId)) return;
+    if (isSaved) {
+      syncedTodos = todos;
+      writeLocalCache();
+      return;
+    }
+  }
+  throw new Error('다른 기기와 저장이 계속 겹쳐 동기화하지 못했습니다.');
+}
+
+// 클라우드에서 읽은 내용을 state에 합치고 기준을 갱신한다. 행이 없으면(첫 로그인) 기존 데이터를 옮길지 묻는다.
+function applyRemoteRow(row, legacyTodos) {
+  if (row && validateTodoStructure(row.data)) {
+    const error = new Error('클라우드 데이터 형식이 올바르지 않습니다.');
+    error.isInvalidRemote = true;
+    throw error;
+  }
+
+  const before = state.todos;
+  if (row) {
+    state.todos = cloneTodos(mergeTodos(syncedTodos, state.todos, row.data.todos));
+    syncedTodos = row.data.todos;
+  } else {
+    state.todos = [...state.todos, ...askLegacyMigration(legacyTodos)];
+    syncedTodos = [];
+  }
+  writeLocalCache();
+  // 편집 중에는 입력하던 글자가 사라지지 않도록 다시 그리지 않는다. 편집이 끝날 때 render()가 호출된다.
+  if (!state.editingId && !isSameTodos(before, state.todos)) render();
 }
 
 // localStorage → state.filters 복원. 값이 유효하지 않으면 기본값을 유지한다.
@@ -495,7 +609,8 @@ async function dbRequest(path, options = {}, isRetry = false) {
   try {
     token = await getValidAccessToken();
   } catch (err) {
-    handleSessionExpired();
+    // 서버가 토큰을 거절했을 때만 로그아웃한다. 인터넷 끊김이나 서버 장애면 로그인과 데이터를 유지한다.
+    if ([400, 401, 403].includes(err.status)) handleSessionExpired();
     throw err;
   }
 
@@ -519,51 +634,36 @@ async function dbRequest(path, options = {}, isRetry = false) {
   return res;
 }
 
-// 내 할 일 문서(사용자당 1행)를 가져온다. 아직 없으면 null.
-async function fetchRemoteDoc() {
-  const userId = encodeURIComponent(state.user.id);
-  const res = await dbRequest(`${TODO_TABLE}?select=data&user_id=eq.${userId}`);
+// 내 할 일 문서(사용자당 1행)를 { data, updated_at }으로 가져온다. 아직 없으면 null.
+async function fetchRemoteRow(userId) {
+  const res = await dbRequest(`${TODO_TABLE}?select=data,updated_at&user_id=eq.${encodeURIComponent(userId)}`);
   const rows = await res.json();
-  return rows.length > 0 ? rows[0].data : null;
+  return rows.length > 0 ? rows[0] : null;
 }
 
-// 내 할 일 문서를 통째로 저장한다(없으면 생성, 있으면 덮어쓰기).
-async function upsertRemoteDoc(payload) {
-  await dbRequest(TODO_TABLE, {
-    method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ user_id: state.user.id, data: payload, updated_at: new Date().toISOString() }),
+// 읽었던 행(prevRow)이 그대로일 때만 저장한다. 그사이 다른 기기가 저장했으면 덮어쓰지 않고 false를 반환한다.
+async function writeRemoteRow(userId, data, prevRow) {
+  const body = { user_id: userId, data, updated_at: new Date().toISOString() };
+  const path = prevRow
+    ? `${TODO_TABLE}?user_id=eq.${encodeURIComponent(userId)}&updated_at=eq.${encodeURIComponent(prevRow.updated_at)}&select=user_id`
+    : `${TODO_TABLE}?on_conflict=user_id&select=user_id`;
+  const res = await dbRequest(path, {
+    method: prevRow ? 'PATCH' : 'POST',
+    headers: { Prefer: prevRow ? 'return=representation' : 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify(body),
   });
+  const savedRows = await res.json(); // 실제로 저장된 행만 돌아온다. 비어 있으면 저장되지 않은 것이다.
+  return savedRows.length > 0;
 }
 
 // ===== 로그인 이후 데이터 동기화 =====
-// 클라우드 데이터를 불러와 화면에 반영한다. 첫 로그인이면 이 기기에 있던 기존 데이터를 옮길지 묻는다.
-async function loadFromCloud() {
-  let remote;
-  try {
-    remote = await fetchRemoteDoc();
-  } catch (err) {
-    console.error('클라우드 데이터를 불러오지 못했습니다.', err);
-    if (state.user) {
-      showStorageWarning('클라우드에 연결하지 못해 이 기기에 저장된 사본을 보여주고 있습니다.');
-    }
-    return;
-  }
-
-  if (remote && !validateImportedData(remote)) {
-    state.todos = remote.todos;
-    writeLocalCache({ version: STORAGE_VERSION, todos: state.todos });
-  } else {
-    state.todos = askLegacyMigration();
-    await saveState();
-  }
-  hideStorageWarning();
-  render();
+// 로그인 직후/앱 시작 시 클라우드와 동기화한다. 캐시가 덮어써지기 전에 예전 데이터를 먼저 읽어둔다.
+function loadFromCloud() {
+  return requestSync(readLegacyLocalTodos());
 }
 
 // 로그인 기능 도입 전 이 기기에만 있던 할 일을 계정으로 옮길지 묻고, 옮길 목록을 반환한다.
-function askLegacyMigration() {
-  const legacyTodos = readLegacyLocalTodos();
+function askLegacyMigration(legacyTodos) {
   if (legacyTodos.length === 0) return [];
 
   const confirmed = confirm(
@@ -573,34 +673,14 @@ function askLegacyMigration() {
   return confirmed ? legacyTodos : [];
 }
 
-// 다른 기기에서 바뀐 내용을 가져온다. 창으로 돌아올 때 호출된다.
-// 편집 중이거나 삭제 취소 대기 중이면 사용자의 작업을 방해하지 않도록 건너뛴다.
-async function syncFromCloud() {
-  if (!state.user || state.editingId || pendingDelete) return;
-
-  await saveQueue;
-  if (hasUnsyncedChanges) {
-    saveState(); // 못 올린 변경이 있으면 받아오기 전에 먼저 올린다.
-    return;
-  }
-
-  try {
-    const remote = await fetchRemoteDoc();
-    if (!remote || validateImportedData(remote)) return;
-    if (JSON.stringify(remote.todos) === JSON.stringify(state.todos)) return;
-
-    state.todos = remote.todos;
-    writeLocalCache({ version: STORAGE_VERSION, todos: state.todos });
-    render();
-  } catch (err) {
-    console.error('클라우드 데이터를 다시 불러오지 못했습니다.', err);
-  }
+// 다른 기기에서 바뀐 내용을 가져오고, 못 올린 변경이 있으면 함께 올린다. 창으로 돌아올 때 호출된다.
+function syncFromCloud() {
+  if (state.user) requestSync();
 }
 
 // ===== 로그인 / 로그아웃 처리 =====
 // 로그인 성공 직후: 화면을 앱으로 전환하고 클라우드 데이터를 불러온다.
 async function startUserSession() {
-  state.todos = [];
   loadCachedTodos();
   renderAuthView();
   render();
@@ -610,7 +690,7 @@ async function startUserSession() {
 // 로그아웃: 서버 세션을 끊고 이 기기의 토큰·데이터 사본을 지운 뒤 로그인 화면으로 돌아간다.
 async function signOut() {
   await saveQueue; // 저장 중인 변경이 있으면 끝날 때까지 기다린다.
-  if (hasUnsyncedChanges) {
+  if (hasUnsyncedChanges()) {
     const confirmed = confirm('아직 클라우드에 올라가지 않은 변경이 있습니다. 그래도 로그아웃할까요?');
     if (!confirmed) return;
   }
@@ -618,24 +698,26 @@ async function signOut() {
   if (session) {
     authRequest('logout', {}, session.accessToken).catch((err) => console.error('로그아웃 요청 실패', err));
   }
+  clearLocalCache();
   resetToLoggedOut();
 }
 
 // 토큰 갱신에 실패한 경우(오래 접속하지 않았거나 다른 곳에서 로그아웃): 다시 로그인하게 한다.
 function handleSessionExpired() {
   if (!state.user) return;
+  // 못 올린 변경이 있으면 기기 사본을 남겨, 같은 계정으로 다시 로그인할 때 이어서 올린다.
+  if (!hasUnsyncedChanges()) clearLocalCache();
   resetToLoggedOut();
   showAuthMessage('로그인이 만료되었습니다. 다시 로그인해주세요.', true);
 }
 
-// 메모리·기기에 남은 사용자 데이터를 모두 지우고 로그인 화면을 보여준다.
+// 메모리에 남은 사용자 데이터와 토큰을 지우고 로그인 화면을 보여준다. 기기 캐시는 호출부가 처리한다.
 function resetToLoggedOut() {
   finalizePendingDelete();
   storeSession(null);
-  clearLocalCache();
   state.todos = [];
+  syncedTodos = [];
   state.editingId = null;
-  hasUnsyncedChanges = false;
   hideStorageWarning();
   renderAuthView();
   render();
@@ -753,7 +835,7 @@ function setupAuthEvents() {
   });
   // 인터넷이 다시 연결되면 못 올린 변경을 올린다.
   window.addEventListener('online', () => {
-    if (hasUnsyncedChanges) saveState();
+    syncFromCloud();
   });
 }
 
@@ -845,8 +927,9 @@ function exportTodos() {
 }
 
 // ===== JSON 가져오기 =====
-// 스키마가 올바르면 null을, 문제가 있으면 사용자에게 보여줄 에러 메시지를 반환한다.
-function validateImportedData(parsed) {
+// 목록 구조가 올바르면 null을, 문제가 있으면 사용자에게 보여줄 에러 메시지를 반환한다.
+// 카테고리 값은 검사하지 않는다. 클라우드에 모르는 카테고리가 섞여 있어도 목록을 버리지 않기 위함이다.
+function validateTodoStructure(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     return '데이터 형식이 올바르지 않습니다.';
   }
@@ -865,11 +948,17 @@ function validateImportedData(parsed) {
         return `할 일 항목에 "${field}" 필드가 없습니다.`;
       }
     }
-    if (!CATEGORY_ORDER.includes(todo.category)) {
-      return `알 수 없는 카테고리 값입니다: ${todo.category}`;
-    }
   }
   return null;
+}
+
+// 가져오기 파일을 검사한다. 구조와 함께 카테고리 값까지 확인한다.
+function validateImportedData(parsed) {
+  const structureError = validateTodoStructure(parsed);
+  if (structureError) return structureError;
+
+  const unknown = parsed.todos.find((todo) => !CATEGORY_ORDER.includes(todo.category));
+  return unknown ? `알 수 없는 카테고리 값입니다: ${unknown.category}` : null;
 }
 
 // 검증과 사용자 확인을 통과한 뒤에만 기존 데이터를 교체한다.
