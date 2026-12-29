@@ -16,7 +16,7 @@ Daily Focus는 하루 10~20개 수준의 개인 할 일을 기록·분류·추�
 - `index.html`을 브라우저에서 더블클릭하면 별도 서버나 빌드 과정 없이 바로 실행되어야 한다.
 - 데이터 저장은 Supabase(Auth + DB)를 `fetch`로 REST API를 직접 호출해서만 한다. localStorage는 기기별 캐시·화면 설정(필터, 테마)·로그인 토큰 보관용이다.
 - DB 스키마와 RLS 정책은 `supabase/schema.sql`에서 관리한다. 사용자당 `todo_docs` 1행에 `{version, todos}` JSON 전체를 저장한다.
-- `.github/workflows/supabase-keepalive.yml`이 3일마다 DB를 호출해 무료 프로젝트 일시정지(7일 미사용)를 막는다.
+- `.github/workflows/supabase-keepalive.yml`이 하루 2번(한국 시간 00:23, 12:23) DB를 호출해 무료 프로젝트 일시정지(7일 미사용)를 막는다.
 
 ## 아키텍처 규칙
 
