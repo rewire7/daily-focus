@@ -1,90 +1,62 @@
 /* =========================================================
-   Daily Focus (Web) — 디자인 토큰 (색상/여백/타이포/모서리/전환)
-   원본(daily-focus/style.css)을 기반으로, 데스크톱 전체 화면 레이아웃을
-   추가한 버전이다. 모바일 스타일은 그대로 유지한다.
-   카테고리 색상(--color-work/personal/study)은 PRD 지정값이므로 변경하지 않는다.
-   버튼/배지 텍스트 대비는 WCAG AA(4.5:1)를 만족하도록 검증된 값이다.
+   Daily Focus — 디자인 토큰
+   짙은 잉크색과 황동색 포인트를 쓰고, 나머지는 차분한 중간색으로 둔다.
+   카테고리 색상(업무/개인/공부)은 PRD 지정값이며 app.js의 CATEGORIES가 관리한다.
+   본문·보조 텍스트는 배경 대비 WCAG AA(4.5:1) 이상을 지킨다.
    ========================================================= */
 :root {
-  /* 색상 */
-  --color-bg: #f4f4f6;
+  --color-bg: #eceff3;
   --color-surface: #ffffff;
-  --color-border: #dcdce1;
-  --color-border-strong: #b8b8c0;
+  --color-subtle: #f4f6f9;
+  --color-border: #dde2ea;
+  --color-border-strong: #8a93a6;
 
-  --color-text: #1c1c1f;
-  --color-text-secondary: #4b5563; /* 대비 7.5:1 이상 (흰 배경 기준) */
-  --color-text-muted: #6b7280;     /* 대비 4.8:1 (완료 항목 등 저강조 텍스트) */
+  --color-text: #161c2b;
+  --color-text-secondary: #465069;
+  --color-text-muted: #5f687d;
 
-  --color-primary: #2563eb;        /* UI 강조색(버튼/활성 필터). 대비 5.4:1 확보 */
-  --color-primary-hover: #1d4ed8;
-  --color-danger: #dc2626;
-  --color-success: #10b981;
+  --color-primary: #1c2847;
+  --color-primary-hover: #2d3d68;
+  --color-on-primary: #ffffff;
+  --color-brass: #8a6720;
+  --color-danger: #b3261e;
 
-  --color-work: #3b82f6;    /* PRD 지정 카테고리 색상 — 변경 금지 */
-  --color-personal: #10b981;
-  --color-study: #f59e0b;
-  --color-badge-text: #14181f; /* 배지 배경 위 텍스트. 세 색상 모두 대비 5.5:1 이상 */
+  /* 진행률 패널은 라이트·다크 모두 어두운 바탕을 쓴다 */
+  --panel-bg: #1c2847;
+  --panel-text: #f5f7fb;
+  --panel-text-secondary: #c3cbdd;
+  --panel-track: #3a4768;
+  --panel-brass: #dfc48c;
 
-  --color-focus-ring: #2563eb;
-
-  /* 필터 개수 배지(흰 배경) 전용 텍스트 색상. 흰 배경 대비 7.5:1 이상이라 라이트/다크 모드에서 값을 고정한다. */
-  --color-badge-on-white: #1d4ed8;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --tap-target: 44px;
+  --transition: 0.16s ease;
+  --shadow-app: 0 1px 2px rgba(22, 28, 43, 0.05), 0 24px 56px -24px rgba(22, 28, 43, 0.22);
 
   color-scheme: light;
-
-  /* 여백 */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
-
-  /* 모서리 */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-pill: 999px;
-
-  /* 타이포 */
-  --font-family: -apple-system, "Segoe UI", Pretendard, sans-serif;
-  --font-size-xs: 12px;
-  --font-size-sm: 13px;
-  --font-size-base: 15px;
-  --font-size-lg: 21px;
-
-  /* 터치 타겟 */
-  --tap-target: 44px;
-
-  /* 전환 */
-  --transition-fast: 0.15s ease;
-  --transition-base: 0.25s ease;
 }
 
-/* =========================================================
-   다크 모드 — 색상 토큰만 재정의한다. 여백/타이포/모서리 토큰과
-   카테고리 색상(--color-work/personal/study)은 라이트 모드와 동일하게 유지한다.
-   본문 텍스트·보조 텍스트 모두 배경 대비 WCAG AA(4.5:1) 이상을 확인했다.
-   ========================================================= */
 :root[data-theme="dark"] {
-  --color-bg: #101114;
-  --color-surface: #1c1d22;
-  --color-border: #33343b;
-  --color-border-strong: #4a4b54;
+  --color-bg: #0c101a;
+  --color-surface: #141a28;
+  --color-subtle: #1b2233;
+  --color-border: #2a3347;
+  --color-border-strong: #6c7893;
 
-  --color-text: #f2f2f4;
-  --color-text-secondary: #c3c5cd; /* 대비 10:1 이상 (--color-surface 기준) */
-  --color-text-muted: #93959e;     /* 대비 5.2:1 (--color-surface 기준) */
+  --color-text: #eef1f7;
+  --color-text-secondary: #c0c8d8;
+  --color-text-muted: #98a2b7;
 
-  --color-primary: #3b82f6;
-  --color-primary-hover: #60a5fa;
-  --color-danger: #f87171;
-  --color-success: #34d399;
+  --color-primary: #dfc48c;
+  --color-primary-hover: #ecd6a8;
+  --color-on-primary: #161c2b;
+  --color-brass: #dfc48c;
+  --color-danger: #ff9f95;
 
-  --color-focus-ring: #60a5fa;
+  --panel-bg: #1d2740;
+  --shadow-app: 0 24px 56px -24px rgba(0, 0, 0, 0.6);
 
   color-scheme: dark;
 }
@@ -94,251 +66,185 @@
 }
 
 body {
-  font-family: var(--font-family);
-  font-size: var(--font-size-base);
-  color: var(--color-text);
-  background: var(--color-bg);
   margin: 0;
-  padding: var(--space-6) var(--space-4);
-  line-height: 1.5;
+  padding: 40px 24px;
   min-height: 100vh;
-  transition: background var(--transition-base), color var(--transition-base);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* =========================================================
-   포커스 / hover 공통 규칙
-   ========================================================= */
-:is(button, input, select, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-button {
-  font-family: inherit;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
-  }
-}
-
-/* =========================================================
-   카드 레이아웃 (모바일 기본값)
-   ========================================================= */
-.app {
-  max-width: 480px;
-  margin: 0 auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
-  transition: background var(--transition-base), border-color var(--transition-base);
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
+h1,
+h2,
+p {
+  margin: 0;
 }
 
 h1 {
-  margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 
-.header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
-/* 유틸리티 클래스: 다른 규칙이 display를 지정하더라도 항상 숨김이 우선하도록 !important를 사용한다. */
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:is(button, input, select):focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+/* 다른 규칙이 display를 지정하더라도 항상 숨김이 우선하도록 !important를 사용한다. */
 .hidden {
   display: none !important;
 }
 
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.icon-drag {
+  stroke-width: 2.6;
+}
+
 /* =========================================================
-   버튼 공통 (outline 스타일)
+   버튼 / 입력 공통
    ========================================================= */
-.header-btn,
-.clear-completed-btn {
+.btn,
+.header-btn {
   min-height: var(--tap-target);
-  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  white-space: nowrap;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
 }
 
-.header-btn:hover,
-.clear-completed-btn:hover {
-  background: var(--color-bg);
+.btn {
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.header-btn {
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.btn:hover,
+.header-btn:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.btn-primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.btn-primary:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+
+.btn:disabled,
+.link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.link-btn {
+  min-height: var(--tap-target);
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.auth-form input,
+.add-form input,
+.add-category,
+.search-input,
+.todo-edit-input,
+.field input,
+.field select {
+  min-height: var(--tap-target);
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  transition: border-color var(--transition);
+}
+
+:is(input, select):hover {
   border-color: var(--color-border-strong);
 }
 
-.theme-toggle-btn {
-  font-size: var(--font-size-base);
-  padding: var(--space-2);
-}
-
-.clear-completed-btn {
-  display: block;
-  margin: var(--space-4) auto 0;
-}
-
-/* =========================================================
-   저장 경고 배너 (localStorage 실패 안내)
-   ========================================================= */
-.storage-warning {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3);
-  border: 1px solid #fca5a5;
-  border-radius: var(--radius-sm);
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: var(--font-size-sm);
-}
-
-:root[data-theme="dark"] .storage-warning {
-  border-color: #7f1d1d;
-  background: #3f1616;
-  color: #fecaca;
-}
-
-/* =========================================================
-   계정 표시줄 (로그인한 이메일 + 로그아웃)
-   ========================================================= */
-.account-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid #93c5fd;
-  border-radius: var(--radius-sm);
-  background: #eff6ff;
-  color: #1e40af;
-  font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-:root[data-theme="dark"] .account-status {
-  border-color: #1e3a8a;
-  background: #16213f;
-  color: #bfdbfe;
-}
-
-.account-action-btn {
-  flex-shrink: 0;
-  min-height: var(--tap-target);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font-size: var(--font-size-xs);
-  cursor: pointer;
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
 }
 
 /* =========================================================
    로그인 화면
    ========================================================= */
 .auth-screen {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 400px;
-  align-self: flex-start; /* 데스크톱에서 body가 flex라 카드가 세로로 늘어나지 않게 한다 */
-  margin: var(--space-7) auto 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  max-width: 420px;
+  margin: 8vh auto 0;
+  padding: 48px 40px 32px;
   border-radius: var(--radius-lg);
-  padding: var(--space-6) var(--space-5);
-  text-align: center;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-app);
 }
 
 .auth-desc {
-  margin: var(--space-2) 0 var(--space-5);
-  font-size: var(--font-size-sm);
+  margin: 10px 0 28px;
   color: var(--color-text-secondary);
+  font-size: 15px;
 }
 
 .auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.auth-form input {
-  min-height: var(--tap-target);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-}
-
-.auth-form input:hover {
-  border-color: var(--color-border-strong);
-}
-
-.auth-primary-btn,
-.auth-secondary-btn {
-  min-height: var(--tap-target);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.auth-primary-btn {
-  margin-top: var(--space-2);
-  border: none;
-  background: var(--color-primary);
-  color: #fff;
-  font-weight: 600;
-}
-
-.auth-primary-btn:hover {
-  background: var(--color-primary-hover);
-}
-
-.auth-secondary-btn {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-}
-
-.auth-secondary-btn:hover {
-  background: var(--color-bg);
-}
-
-.auth-primary-btn:disabled,
-.auth-secondary-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  display: grid;
+  gap: 10px;
 }
 
 .auth-message {
-  margin: var(--space-4) 0 0;
-  font-size: var(--font-size-sm);
+  margin-top: 16px;
   color: var(--color-text-secondary);
+  font-size: 14px;
 }
 
 .auth-message.is-error {
@@ -346,59 +252,182 @@ h1 {
 }
 
 /* =========================================================
-   진행률
+   앱 틀 / 헤더
    ========================================================= */
-.progress-section {
-  margin-bottom: var(--space-5);
+.app {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 36px 40px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-app);
 }
 
-.progress-bar {
-  height: 10px;
-  border-radius: var(--radius-pill);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  overflow: hidden;
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 28px;
 }
 
-.progress-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--color-primary);
-  border-radius: var(--radius-pill);
-  transition: width var(--transition-base);
-}
-
-.progress-text {
-  margin: var(--space-2) 0 0;
-  font-size: var(--font-size-sm);
+.today-label {
+  margin-top: 4px;
   color: var(--color-text-secondary);
+  font-size: 15px;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-target);
+  padding: 0;
+}
+
+.storage-warning {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  font-size: 14px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 292px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.account-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.account-action-btn {
+  flex-shrink: 0;
+  min-height: var(--tap-target);
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.account-action-btn:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* =========================================================
-   카테고리별 진행률 (가로 막대 차트)
+   사이드바: 진행률
    ========================================================= */
-.category-progress-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+.progress-section {
+  padding: 24px;
+  border-radius: var(--radius-md);
+  background: var(--panel-bg);
+  color: var(--panel-text);
 }
 
-.category-progress-item {
+.progress-summary {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 18px;
+}
+
+.progress-ring {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+}
+
+.progress-ring svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.progress-ring circle {
+  fill: none;
+  stroke-width: 6;
+}
+
+.progress-track {
+  stroke: var(--panel-track);
+}
+
+.progress-fill {
+  stroke: var(--panel-brass);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.progress-percent {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-text {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-note {
+  margin-top: 2px;
+  color: var(--panel-text-secondary);
+  font-size: 13px;
+}
+
+.progress-celebrate {
+  margin-top: 4px;
+  color: var(--panel-brass);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.category-progress-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
 }
 
 .category-progress-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.category-progress-dot {
+.category-progress-dot,
+.filter-btn-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -407,72 +436,152 @@ h1 {
 
 .category-progress-label {
   font-weight: 600;
-  color: var(--color-text);
 }
 
 .category-progress-count {
-  color: var(--color-text-muted);
+  color: var(--panel-text-secondary);
 }
 
 .category-progress-percent {
   margin-left: auto;
-  font-weight: 700;
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
 }
 
 .category-progress-bar {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--panel-track);
   overflow: hidden;
 }
 
 .category-progress-fill {
   height: 100%;
-  width: 0%;
-  border-radius: var(--radius-pill);
-  transition: width var(--transition-base);
 }
 
-.progress-celebrate {
-  margin: var(--space-2) 0 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-success);
-  font-weight: 600;
+/* =========================================================
+   필터 (보기 / 카테고리 / 상태)
+   ========================================================= */
+.filters {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.filter-group {
+  display: grid;
+  gap: 2px;
+}
+
+.filters .filter-group + .filter-group {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.filter-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap-target);
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--transition), color var(--transition);
+}
+
+.filter-btn:hover {
+  background: var(--color-subtle);
+  color: var(--color-text);
+}
+
+.filters .filter-btn.active {
+  background: var(--color-subtle);
+  color: var(--color-text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.filter-btn-count {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-btn.active .filter-btn-count {
+  color: inherit;
+}
+
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0 8px;
+}
+
+.status-group {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--color-subtle);
+}
+
+.status-group .filter-btn {
+  min-height: 40px;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.status-group .filter-btn.active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(22, 28, 43, 0.16);
+}
+
+:root[data-theme="dark"] .status-group .filter-btn.active {
+  background: #2c364d;
+}
+
+.search-input {
+  width: 220px;
+  min-width: 0;
+  font-size: 15px;
 }
 
 /* =========================================================
    할 일 추가 폼
    ========================================================= */
 .add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-subtle);
+}
+
+#add-input {
+  min-height: 50px;
+  font-size: 17px;
+}
+
+.add-options,
+.category-suggestion {
+  grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap; /* 분류 제안 문구가 입력줄 아래로 내려가도록 한다 */
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  align-items: center;
+  gap: 8px;
 }
 
-.add-form input,
-.add-category {
-  min-height: var(--tap-target);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.add-form input {
-  flex: 1;
-  min-width: 0;
-}
-
-.add-form input:hover,
-.add-category:hover {
-  border-color: var(--color-border-strong);
+.add-options :is(input, select) {
+  font-size: 14px;
 }
 
 .add-form input.input-error {
@@ -486,84 +595,308 @@ h1 {
   75% { transform: translateX(4px); }
 }
 
-.add-form button {
-  min-height: var(--tap-target);
-  padding: var(--space-2) var(--space-4);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--color-primary);
-  color: #fff;
-  font-size: var(--font-size-base);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.add-form button:hover {
-  background: var(--color-primary-hover);
-}
-
-/* 분류 제안 문구: 추천 카테고리 + 신뢰도 + (자동 적용 안 됐을 때) 적용 버튼 */
 .category-suggestion {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-basis: 100%;
-  font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
+  font-size: 14px;
 }
 
-.add-form .suggestion-apply-btn {
-  flex: none;
-  width: auto;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-xs);
-}
-
-.add-form .suggestion-apply-btn:hover {
-  background: var(--color-bg);
+.suggestion-apply-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-brass);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-brass);
+  font-weight: 600;
 }
 
 /* =========================================================
-   분류설정 창
+   할 일 목록
    ========================================================= */
-.classify-dialog {
-  width: calc(100% - var(--space-6));
-  max-width: 420px;
-  padding: var(--space-5);
+.todo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tap-target) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.todo-checkbox-wrap {
+  display: grid;
+  place-items: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  cursor: pointer;
+}
+
+.todo-checkbox {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.todo-checkbox:hover {
+  border-color: var(--color-primary);
+}
+
+.todo-checkbox:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.todo-checkbox:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--color-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+@keyframes checkPop {
+  45% { transform: scale(1.18); }
+}
+
+.todo-checkbox-wrap.just-toggled {
+  animation: checkPop 0.25s ease;
+}
+
+.todo-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.todo-title.completed {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.todo-edit-input {
+  width: 100%;
+  border-color: var(--color-brass);
+  font-size: 17px;
+}
+
+.todo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+/* 글자색 대신 점으로 카테고리를 구분해 어떤 색이든 글자가 잘 읽히게 한다 */
+.category-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-weight: 500;
+}
+
+.category-badge::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--category-color);
+}
+
+.category-badge:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.todo-due,
+.todo-repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.todo-meta .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.todo-due.is-today {
+  color: var(--color-brass);
+  font-weight: 700;
+}
+
+.todo-due.is-overdue {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.todo-actions {
+  display: flex;
+}
+
+.item-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: var(--tap-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.item-btn:hover {
+  background: var(--color-subtle);
+  color: var(--color-text);
+}
+
+.delete-btn:hover {
+  color: var(--color-danger);
+}
+
+.important-btn.is-on {
+  color: var(--color-brass);
+}
+
+.important-btn.is-on .icon {
+  fill: currentColor;
+}
+
+.drag-btn {
+  cursor: grab;
+  touch-action: none; /* 손가락으로 끌 때 화면이 함께 스크롤되지 않게 한다 */
+}
+
+.todo-item.is-dragging {
+  opacity: 0.45;
+}
+
+.drop-before::after,
+.drop-after::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-brass);
+}
+
+.drop-before::after {
+  top: -2px;
+}
+
+.drop-after::after {
+  bottom: -2px;
+}
+
+.empty-message {
+  padding: 56px 0;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.clear-completed-btn {
+  display: block;
+  min-height: var(--tap-target);
+  margin: 12px 0 0 auto;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.clear-completed-btn:hover {
+  color: var(--color-danger);
+}
+
+/* =========================================================
+   설정 창 (분류설정 / 날짜·반복 / 비밀번호)
+   ========================================================= */
+.dialog {
+  width: calc(100% - 32px);
+  max-width: 440px;
+  padding: 28px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
+  box-shadow: 0 32px 80px -24px rgba(0, 0, 0, 0.45);
 }
 
-.classify-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.45);
+.dialog::backdrop {
+  background: rgba(12, 16, 26, 0.55);
 }
 
-.classify-dialog h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-lg);
+.dialog-subject {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
-.classify-dialog small {
+.dialog small {
   display: block;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: 14px;
 }
 
-.classify-dialog input {
+.dialog :is([type="checkbox"], [type="range"]) {
   accent-color: var(--color-primary);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field :is(input, select) {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.quick-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .setting-row {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
+  gap: 16px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
 }
@@ -579,7 +912,7 @@ h1 {
 }
 
 .setting-block {
-  padding: var(--space-3) 0;
+  padding: 16px 0 4px;
 }
 
 .setting-threshold-head {
@@ -599,403 +932,285 @@ h1 {
 }
 
 .setting-note {
-  margin: 0 0 var(--space-4);
-  font-size: var(--font-size-xs);
+  margin-top: 10px;
   color: var(--color-text-muted);
+  font-size: 13px;
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-.dialog-close-btn {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.dialog-close-btn:hover {
-  border-color: var(--color-primary-hover);
-  background: var(--color-primary-hover);
+  gap: 8px;
+  margin-top: 24px;
 }
 
 /* =========================================================
-   필터
-   ========================================================= */
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
-}
-
-.filter-group {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--tap-target);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
-}
-
-.filter-btn:hover {
-  border-color: var(--color-border-strong);
-  background: var(--color-bg);
-}
-
-.filter-btn.active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: #fff;
-}
-
-/* 카테고리 색상 점: 어떤 카테고리 탭인지 색으로 즉시 구분할 수 있게 한다. */
-.filter-btn-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.filter-btn-label {
-  white-space: nowrap;
-}
-
-/* 개수 배지: 라벨과 시각적으로 분리된 별도 캡슐로 표시해 숫자를 더 눈에 띄게 한다. */
-.filter-btn-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--color-bg);
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast);
-}
-
-.filter-btn.active .filter-btn-count {
-  background: #fff;
-  color: var(--color-badge-on-white);
-}
-
-/* 항목이 0개인 카테고리/상태는 배지를 옅게 표시해 우선순위가 낮음을 시각적으로 알린다. */
-.filter-btn.is-empty .filter-btn-count {
-  opacity: 0.55;
-}
-
-/* =========================================================
-   할 일 목록
-   ========================================================= */
-.todo-list {
-  list-style: none;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-}
-
-.todo-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.todo-checkbox-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap-target);
-  height: var(--tap-target);
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.todo-checkbox {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}
-
-@keyframes checkPop {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.3); }
-  100% { transform: scale(1); }
-}
-
-.todo-checkbox-wrap.just-toggled {
-  animation: checkPop 0.25s ease;
-}
-
-.todo-title {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.todo-title.completed {
-  text-decoration: line-through;
-  color: var(--color-text-muted);
-}
-
-.todo-edit-input {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--tap-target);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-base);
-  font-family: inherit;
-}
-
-.category-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--tap-target);
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  border-radius: var(--radius-pill);
-  color: var(--color-badge-text);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: filter var(--transition-fast);
-}
-
-.category-badge:hover {
-  filter: brightness(0.94);
-}
-
-.edit-btn,
-.delete-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap-target);
-  height: var(--tap-target);
-  flex-shrink: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  font-size: var(--font-size-base);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.edit-btn:hover,
-.delete-btn:hover {
-  background: var(--color-bg);
-}
-
-.empty-message {
-  color: var(--color-text-muted);
-  text-align: center;
-  padding: var(--space-5) 0;
-}
-
-/* =========================================================
-   토스트 (삭제 실행 취소)
+   토스트
    ========================================================= */
 .toast {
   position: fixed;
+  bottom: 24px;
   left: 50%;
-  bottom: var(--space-5);
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: #27272a;
-  color: #fff;
-  font-size: var(--font-size-sm);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  gap: 8px;
+  padding: 6px 8px 6px 20px;
+  border: 1px solid var(--panel-track);
+  border-radius: var(--radius-md);
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-size: 15px;
+  white-space: nowrap;
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
 }
 
-:root[data-theme="dark"] .toast {
-  border: 1px solid #52525b;
+.toast-message {
+  padding: 8px 12px 8px 0;
 }
 
 .toast-undo-btn {
-  min-height: 32px;
-  padding: 0 var(--space-2);
+  min-height: var(--tap-target);
+  padding: 0 12px;
   border: none;
   background: none;
-  color: #93c5fd;
+  color: var(--panel-brass);
   font-weight: 700;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-}
-
-.toast-undo-btn:hover {
-  text-decoration: underline;
 }
 
 /* =========================================================
-   반응형 — 작은 모바일 (최소 320px까지 대응)
+   움직임 효과 (목록 이동·숫자 증가·축하 조각은 app.js의 '움직임 효과' 참고)
    ========================================================= */
-@media (max-width: 420px) {
+:is(.btn, .header-btn, .item-btn, .filter-btn, .suggestion-apply-btn) {
+  transition: background var(--transition), border-color var(--transition), color var(--transition), transform var(--transition);
+}
+
+:is(.btn, .header-btn, .item-btn, .filter-btn, .suggestion-apply-btn):active {
+  transform: scale(0.95);
+}
+
+.todo-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 -10px;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--color-subtle);
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.todo-list {
+  isolation: isolate;
+}
+
+@media (hover: hover) {
+  .todo-item:hover::before {
+    opacity: 1;
+  }
+
+  .todo-item .item-btn:hover {
+    background: var(--color-border);
+  }
+
+  .important-btn:hover .icon {
+    transform: rotate(-12deg) scale(1.12);
+  }
+
+  .item-btn .icon {
+    transition: transform var(--transition);
+  }
+}
+
+/* 체크하는 순간 원이 한 번 퍼진다 */
+.just-toggled .todo-checkbox:checked {
+  animation: checkRipple 0.5s ease-out;
+}
+
+@keyframes checkRipple {
+  from { box-shadow: 0 0 0 0 var(--color-brass); }
+  to { box-shadow: 0 0 0 14px transparent; }
+}
+
+.dialog[open] {
+  animation: riseIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+}
+
+.toast {
+  animation: toastIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+}
+
+.celebrate-piece {
+  position: fixed;
+  z-index: 10;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* =========================================================
+   반응형 — 태블릿·모바일 (최소 320px까지 대응)
+   ========================================================= */
+@media (max-width: 899px) {
   body {
-    padding: var(--space-4) var(--space-2);
+    padding: 20px 16px;
   }
 
   .app {
-    padding: var(--space-4);
+    max-width: 640px;
+    padding: 24px;
   }
 
-  .add-form {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  /* 할 일 목록이 빨리 보이도록 필터를 가로 한 줄씩으로 줄인다 */
+  .filters {
+    gap: 4px;
+    margin-top: 12px;
+  }
+
+  .filters .filter-group {
+    display: flex;
     flex-wrap: wrap;
   }
 
-  .add-form input {
-    flex-basis: 100%;
+  .filters .filter-group + .filter-group {
+    padding-top: 4px;
   }
 
-  .add-form select,
-  .add-form button {
-    flex: 1;
+  .filter-btn {
+    gap: 6px;
+    padding: 0 11px;
   }
 }
 
-/* =========================================================
-   반응형 — 데스크톱 전체 화면 레이아웃
-   좁은 화면에서는 위 모바일 스타일(세로 카드)을 그대로 쓰고,
-   화면이 넓어지면 사이드바(진행률/입력/필터) + 본문(목록)의
-   2열 대시보드 구조로 전환해 화면 전체를 활용한다.
-   ========================================================= */
-@media (min-width: 900px) {
+@media (max-width: 560px) {
   body {
-    background: radial-gradient(circle at 15% 10%, #eef2ff 0%, var(--color-bg) 45%);
-    padding: var(--space-7) var(--space-6);
-    display: flex;
-    justify-content: center;
-  }
-
-  :root[data-theme="dark"] body {
-    background: radial-gradient(circle at 15% 10%, #1a1c2b 0%, var(--color-bg) 45%);
+    padding: 0;
+    background: var(--color-surface);
   }
 
   .app {
-    max-width: 1180px;
-    width: 100%;
-    padding: var(--space-6) var(--space-7);
-    border-radius: var(--radius-xl);
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
-    transition: background var(--transition-base), border-color var(--transition-base);
-
-    display: grid;
-    grid-template-columns: 340px 1fr;
-    grid-template-areas:
-      "header   header"
-      "warning  warning"
-      "account  account"
-      "progress list"
-      "addform  list"
-      "filters  list"
-      "clear    list";
-    column-gap: var(--space-7);
-    row-gap: var(--space-5);
-    align-items: start;
+    padding: 20px 16px;
+    border-radius: 0;
+    box-shadow: none;
   }
 
-  h1 {
-    font-size: 28px;
+  .auth-screen {
+    margin-top: 0;
+    padding: 56px 24px 32px;
+    box-shadow: none;
   }
 
   .app-header {
-    grid-area: header;
-    margin-bottom: 0;
-    padding-bottom: var(--space-5);
-    border-bottom: 1px solid var(--color-border);
+    margin-bottom: 20px;
   }
 
-  .storage-warning {
-    grid-area: warning;
-    margin-bottom: 0;
+  .header-actions {
+    gap: 6px;
   }
 
-  .account-status {
-    grid-area: account;
-    margin-bottom: 0;
+  .header-btn {
+    padding: 0 11px;
   }
 
-  /* 왼쪽 사이드바: 진행률 · 입력 폼 · 필터를 세로로 쌓는다 */
+  .theme-toggle-btn {
+    padding: 0;
+  }
+
   .progress-section {
-    grid-area: progress;
-    margin-bottom: 0;
-    padding: var(--space-4);
-    background: var(--color-bg);
-    border-radius: var(--radius-md);
+    padding: 18px;
+  }
+
+  .progress-ring {
+    width: 76px;
+    height: 76px;
+  }
+
+  .progress-percent {
+    font-size: 19px;
+  }
+
+  .category-progress-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .category-progress-row {
+    gap: 5px;
+  }
+
+  .category-progress-percent {
+    display: none;
   }
 
   .add-form {
-    grid-area: addform;
+    padding: 12px;
+  }
+
+  .add-due {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .list-toolbar {
     flex-direction: column;
-    flex-wrap: nowrap;
-    margin-bottom: 0;
+    align-items: stretch;
   }
 
-  .category-suggestion {
-    flex-basis: auto;
+  .status-group .filter-btn {
+    flex: 1;
+    justify-content: center;
   }
 
-  .add-form input,
-  .add-form .add-category,
-  .add-form button {
-    flex: none;
+  .status-group .filter-btn-count {
+    margin-left: 0;
+  }
+
+  .search-input {
     width: 100%;
+    font-size: 16px; /* 16px보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
   }
 
-  .filters {
-    grid-area: filters;
-    margin-bottom: 0;
-  }
-
-  /* 오른쪽 본문: 할 일 목록이 넓은 영역을 차지한다 */
-  .todo-list {
-    grid-area: list;
-    margin-bottom: 0;
-  }
-
+  /* 제목이 넓게 보이도록 버튼 묶음을 아랫줄로 내린다 */
   .todo-item {
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-2);
-    border-radius: var(--radius-sm);
-    transition: background var(--transition-fast);
+    grid-template-columns: var(--tap-target) minmax(0, 1fr);
+    align-items: start;
   }
 
-  .todo-item:hover {
-    background: var(--color-bg);
+  .todo-title {
+    padding-top: 9px;
   }
 
-  .clear-completed-btn {
-    grid-area: clear;
-    margin: 0;
+  .todo-actions {
+    grid-column: 2;
+    justify-content: space-between;
+    max-width: 260px;
+    margin-left: -10px;
   }
 
-  .empty-message {
-    grid-area: list;
+  .item-btn {
+    width: var(--tap-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
   }
 }
