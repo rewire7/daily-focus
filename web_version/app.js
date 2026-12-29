@@ -75,9 +75,24 @@ const CLASSIFY_THRESHOLD_MIN = 30;
 const CLASSIFY_THRESHOLD_MAX = 100;
 
 const VALID_CATEGORY_FILTERS = ['all', ...CATEGORY_ORDER];
+const VALID_VIEW_FILTERS = ['all', 'today', 'important'];
+const VIEW_FILTER_LABELS = { all: '모든 할 일', today: '오늘', important: '중요' };
+const REPEAT_LABELS = { daily: '매일', weekdays: '평일마다', weekly: '매주', monthly: '매월' };
 const VALID_STATUS_FILTERS = ['all', 'active', 'completed'];
 const STATUS_FILTER_LABELS = { all: '전체', active: '미완료', completed: '완료' };
 const REQUIRED_TODO_FIELDS = ['id', 'title', 'category', 'completed', 'createdAt', 'completedAt'];
+
+// 버튼 아이콘(24x24 선 그림)의 path 데이터
+const ICON_PATHS = {
+  star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z',
+  calendar: 'M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
+  edit: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5',
+  delete: 'M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5',
+  drag: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  repeat: 'M5 11V9a2.5 2.5 0 0 1 2.5-2.5H19M16 3.5l3 3-3 3M19 13v2a2.5 2.5 0 0 1-2.5 2.5H5M8 20.5l-3-3 3-3',
+  moon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+};
 
 // ===== 전역 상태 =====
 let state = {
@@ -85,12 +100,16 @@ let state = {
   filters: {
     category: 'all',
     status: 'all',
+    view: 'all', // 'all' | 'today' | 'important'
   },
+  searchQuery: '', // 제목 검색어. 새로고침하면 비워진다.
+  schedulingId: null, // 날짜·반복 설정 창을 연 항목 id
   editingId: null, // 인라인 편집 중인 항목 id. 동시에 하나만 편집 가능하다.
   theme: 'light', // 'light' | 'dark'. 실제 초기값은 loadTheme()에서 저장된 값/시스템 설정으로 덮어써진다.
   classify: { ...DEFAULT_CLASSIFY_SETTINGS }, // 분류설정. 기기별 화면 설정이다.
   addForm: {
     isCategoryManual: false, // 사용자가 카테고리를 직접 골랐으면 자동 분류가 덮어쓰지 않는다.
+    isImportant: false, // 다음에 추가할 항목의 중요 표시
     fallbackCategory: 'work', // 자동 분류되지 않을 때의 기본 카테고리
   },
   user: null, // 로그인한 사용자 { id, email }. null이면 로그인 화면을 보여준다.
@@ -101,6 +120,13 @@ let pendingDelete = null;
 
 // 방금 체크 토글된 항목 id. 체크 애니메이션을 이번 렌더링에서만 재생하기 위한 임시 표시.
 let lastToggledId = null;
+
+// 끌어서 순서를 바꾸는 동안의 임시 정보 { id, targetId, isAfter }. 놓는 순간에만 state에 반영한다.
+let drag = null;
+
+// 화면에 마지막으로 보여준 진행률(%). 숫자와 막대를 이전 값에서부터 움직이는 데만 쓴다.
+let shownPercent = 0;
+let shownCategoryPercents = {};
 
 // 로그인 토큰. 화면 상태가 아니라 통신용 비밀값이라 state 밖에 둔다.
 let session = null;
@@ -336,7 +362,7 @@ function applyRemoteRow(row, legacyTodos) {
   }
   writeLocalCache();
   // 편집 중에는 입력하던 글자가 사라지지 않도록 다시 그리지 않는다. 편집이 끝날 때 render()가 호출된다.
-  if (!state.editingId && !isSameTodos(before, state.todos)) render();
+  if (!state.editingId && !drag && !isSameTodos(before, state.todos)) render();
 }
 
 // localStorage → state.filters 복원. 값이 유효하지 않으면 기본값을 유지한다.
@@ -351,6 +377,9 @@ function loadFilters() {
     }
     if (parsed && VALID_STATUS_FILTERS.includes(parsed.status)) {
       state.filters.status = parsed.status;
+    }
+    if (parsed && VALID_VIEW_FILTERS.includes(parsed.view)) {
+      state.filters.view = parsed.view;
     }
   } catch (err) {
     console.error('저장된 필터를 불러오지 못했습니다. 기본값으로 시작합니다.', err);
@@ -438,7 +467,7 @@ function renderCategorySuggestion(detected, isApplied) {
   const { label } = getCategoryInfo(detected.category);
   const prefix = isApplied ? '자동 분류' : '추천';
   document.getElementById('category-suggestion-text').textContent =
-    `💡 ${prefix}: ${label} (신뢰도 ${detected.confidence}%)`;
+    `${prefix}: ${label} (신뢰도 ${detected.confidence}%)`;
   document.getElementById('category-suggestion-apply').classList.toggle('hidden', isApplied);
 }
 
@@ -502,21 +531,22 @@ function translateAuthError(data) {
     invalid_grant: '이메일 또는 비밀번호가 올바르지 않습니다.',
     email_not_confirmed: '이메일 인증이 아직 안 됐습니다. 메일함의 인증 링크를 먼저 눌러주세요.',
     user_already_exists: '이미 가입된 이메일입니다. 로그인해주세요.',
+    same_password: '지금 쓰는 비밀번호와 다른 비밀번호를 입력해주세요.',
     weak_password: '비밀번호는 6자 이상이어야 합니다.',
     signup_disabled: '현재 신규 가입이 막혀 있습니다. 관리자에게 문의하세요.',
-    over_email_send_rate_limit: '이미 인증 메일을 보냈습니다. 메일함(스팸함 포함)을 확인하거나 1분 뒤 다시 시도해주세요.',
+    over_email_send_rate_limit: '이미 메일을 보냈습니다. 메일함(스팸함 포함)을 확인하거나 1분 뒤 다시 시도해주세요.',
     over_request_rate_limit: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.',
   };
   return messages[code] || data.msg || data.error_description || '요청을 처리하지 못했습니다.';
 }
 
-// Supabase Auth 엔드포인트에 POST 요청을 보내고, 실패하면 한국어 메시지로 예외를 던진다.
-async function authRequest(path, body, accessToken) {
+// Supabase Auth 엔드포인트에 요청(기본 POST)을 보내고, 실패하면 한국어 메시지로 예외를 던진다.
+async function authRequest(path, body, accessToken, method = 'POST') {
   const headers = { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   const res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
-    method: 'POST',
+    method,
     headers,
     body: JSON.stringify(body),
   });
@@ -554,6 +584,17 @@ async function signUp(email, password) {
   return false;
 }
 
+// 비밀번호 재설정 메일을 요청한다.
+async function requestPasswordReset(email) {
+  await authRequest(`recover${buildRedirectQuery()}`, { email });
+}
+
+// 로그인된 계정의 비밀번호를 바꾼다.
+async function updatePassword(password) {
+  const token = await getValidAccessToken();
+  await authRequest('user', { password }, token, 'PUT');
+}
+
 // refresh token으로 새 access token을 받는다. 동시에 여러 번 불려도 실제 요청은 한 번만 보낸다.
 function refreshSession() {
   if (!refreshPromise) {
@@ -575,12 +616,18 @@ async function getValidAccessToken() {
   return session.accessToken;
 }
 
-// 이메일 인증 링크를 눌러 돌아온 경우, 주소 # 뒤에 담긴 토큰으로 바로 로그인 처리한다.
+// 메일 링크(가입 인증/비밀번호 재설정)로 돌아온 경우, 주소 # 뒤에 담긴 토큰으로 바로 로그인 처리한다.
+// 처리했으면 링크 종류('signup', 'recovery' 등)를, 아니면 null을 반환한다.
 async function consumeAuthRedirect() {
   const params = new URLSearchParams(window.location.hash.slice(1));
   const accessToken = params.get('access_token');
   const refreshToken = params.get('refresh_token');
-  if (!accessToken || !refreshToken) return false;
+  if (params.get('error_code')) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    showAuthMessage('메일 링크가 만료되었거나 이미 사용되었습니다. 메일을 다시 요청해주세요.', true);
+    return null;
+  }
+  if (!accessToken || !refreshToken) return null;
 
   // 토큰이 주소창·방문 기록에 남지 않도록 # 부분을 지운다.
   history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -588,7 +635,7 @@ async function consumeAuthRedirect() {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) return false;
+  if (!res.ok) return null;
   const user = await res.json();
   storeSession(
     toSession({
@@ -599,7 +646,7 @@ async function consumeAuthRedirect() {
       user,
     })
   );
-  return true;
+  return params.get('type') || 'signup';
 }
 
 // ===== Supabase DB (REST) =====
@@ -684,6 +731,7 @@ async function startUserSession() {
   loadCachedTodos();
   renderAuthView();
   render();
+  focusAddInput();
   await loadFromCloud();
 }
 
@@ -736,7 +784,7 @@ function renderAuthView() {
   if (!isLoggedIn) return;
 
   const textEl = document.createElement('span');
-  textEl.textContent = `☁️ ${state.user.email} · 어느 기기에서든 같은 목록이 보입니다`;
+  textEl.textContent = `${state.user.email} · 모든 기기에서 동기화`;
   statusEl.appendChild(textEl);
 
   const logoutBtnEl = document.createElement('button');
@@ -759,6 +807,7 @@ function showAuthMessage(message, isError) {
 function setAuthBusy(isBusy) {
   document.getElementById('auth-login-btn').disabled = isBusy;
   document.getElementById('auth-signup-btn').disabled = isBusy;
+  document.getElementById('auth-reset-btn').disabled = isBusy;
 }
 
 // 이메일·비밀번호 입력값을 읽고 기본 형식을 검사한다. 문제가 있으면 null.
@@ -816,6 +865,46 @@ async function handleSignup() {
   }
 }
 
+// "비밀번호를 잊으셨나요?" 처리. 가입 여부가 드러나지 않도록 결과 문구는 항상 같다.
+async function handlePasswordResetRequest() {
+  const emailEl = document.getElementById('auth-email');
+  const email = emailEl.value.trim();
+  if (!email || !emailEl.checkValidity()) {
+    showAuthMessage('위에 가입한 이메일을 먼저 입력해주세요.', true);
+    emailEl.focus();
+    return;
+  }
+
+  setAuthBusy(true);
+  try {
+    await requestPasswordReset(email);
+    showAuthMessage('가입된 이메일이면 재설정 메일이 도착합니다. 메일의 링크를 눌러 새 비밀번호를 정해주세요.', false);
+  } catch (err) {
+    showAuthMessage(err.status ? err.message : '메일을 요청하지 못했습니다. 인터넷 연결을 확인해주세요.', true);
+  } finally {
+    setAuthBusy(false);
+  }
+}
+
+// 새 비밀번호 저장 처리. 성공하면 창을 닫고 알린다.
+async function handlePasswordUpdate() {
+  const inputEl = document.getElementById('new-password');
+  const messageEl = document.getElementById('password-message');
+  const submitEl = document.getElementById('password-save-btn');
+  submitEl.disabled = true;
+  try {
+    await updatePassword(inputEl.value);
+    inputEl.value = '';
+    document.getElementById('password-dialog').close();
+    showNotice('비밀번호를 바꿨습니다.');
+  } catch (err) {
+    messageEl.textContent = err.status ? err.message : '비밀번호를 바꾸지 못했습니다. 인터넷 연결을 확인해주세요.';
+    messageEl.classList.remove('hidden');
+  } finally {
+    submitEl.disabled = false;
+  }
+}
+
 // 로그인 폼·회원가입·로그아웃 버튼과 창 복귀 시 동기화 이벤트를 연결한다.
 function setupAuthEvents() {
   document.getElementById('auth-form').addEventListener('submit', (event) => {
@@ -823,6 +912,14 @@ function setupAuthEvents() {
     handleLogin();
   });
   document.getElementById('auth-signup-btn').addEventListener('click', handleSignup);
+  document.getElementById('auth-reset-btn').addEventListener('click', handlePasswordResetRequest);
+  document.getElementById('password-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    handlePasswordUpdate();
+  });
+  document.getElementById('password-later-btn').addEventListener('click', () => {
+    document.getElementById('password-dialog').close();
+  });
 
   document.getElementById('account-status').addEventListener('click', (event) => {
     const btnEl = event.target.closest('[data-action="logout"]');
@@ -831,7 +928,9 @@ function setupAuthEvents() {
 
   // 다른 기기에서 수정한 내용을 반영하기 위해, 이 창으로 돌아올 때마다 클라우드를 다시 확인한다.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncFromCloud();
+    if (document.visibilityState !== 'visible') return;
+    if (!state.editingId && !drag) render(); // 자정이 지났으면 '오늘' 표시를 새 날짜로 맞춘다.
+    syncFromCloud();
   });
   // 인터넷이 다시 연결되면 못 올린 변경을 올린다.
   window.addEventListener('online', () => {
@@ -873,7 +972,7 @@ function applyTheme() {
 
   const toggleBtnEl = document.getElementById('theme-toggle-btn');
   const isDark = state.theme === 'dark';
-  toggleBtnEl.textContent = isDark ? '☀️' : '🌙';
+  toggleBtnEl.replaceChildren(createIcon(isDark ? 'sun' : 'moon'));
   toggleBtnEl.setAttribute('aria-label', isDark ? '라이트 모드로 전환' : '다크 모드로 전환');
   toggleBtnEl.setAttribute('aria-pressed', String(isDark));
 }
@@ -882,7 +981,9 @@ function applyTheme() {
 function toggleTheme() {
   state.theme = state.theme === 'dark' ? 'light' : 'dark';
   saveTheme();
-  applyTheme();
+  // 지원하는 브라우저에서는 화면 전체가 서서히 바뀌고, 아니면 바로 바뀐다.
+  if (document.startViewTransition && canAnimate()) document.startViewTransition(applyTheme);
+  else applyTheme();
 }
 
 // ===== 저장 실패 안내 배너 =====
@@ -1008,9 +1109,114 @@ function handleImportFile(file) {
   reader.readAsText(file);
 }
 
+// ===== 날짜 =====
+// Date를 'YYYY-MM-DD'(이 기기의 현지 날짜)로 바꾼다. 이 형식은 문자열 비교로 앞뒤를 가릴 수 있다.
+function toDateKey(date) {
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${String(date.getFullYear()).padStart(4, '0')}-${mm}-${dd}`;
+}
+
+// 'YYYY-MM-DD'를 현지 시각 자정의 Date로 바꾼다.
+function parseDateKey(key) {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+// 오늘에서 며칠 뒤의 날짜 키를 구한다.
+function getDateKeyFromToday(days) {
+  const now = new Date();
+  return toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
+// 할 일의 마감일을 반환한다. 없거나(예전 데이터) 형식이 잘못됐으면 null.
+function getDue(todo) {
+  return typeof todo.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todo.due) ? todo.due : null;
+}
+
+// 마감일을 '오늘', '내일', '3일 지남', '1월 3일 (토)'처럼 읽기 쉬운 문구로 바꾼다.
+function formatDue(due, isCompleted) {
+  const date = parseDateKey(due);
+  const diffDays = Math.round((date - parseDateKey(getDateKeyFromToday(0))) / 86400000);
+  if (diffDays === 0) return '오늘';
+  if (diffDays === 1) return '내일';
+  if (diffDays < 0 && !isCompleted) return `${-diffDays}일 지남`;
+
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  const weekday = date.toLocaleDateString('ko-KR', { weekday: 'short' });
+  const label = `${date.getMonth() + 1}월 ${date.getDate()}일 (${weekday})`;
+  return isThisYear ? label : `${date.getFullYear()}년 ${label}`;
+}
+
+// 아직 끝내지 않았고 마감이 내일 이후인 항목인지 확인한다.
+function isUpcoming(todo) {
+  const due = getDue(todo);
+  return !todo.completed && due !== null && due > getDateKeyFromToday(0);
+}
+
+// '오늘' 보기 대상인지 확인한다. 오늘까지 마감(지난 것 포함)인 일과 오늘 완료한 일이 해당한다.
+function isTodayTodo(todo) {
+  const today = getDateKeyFromToday(0);
+  if (todo.completed) return Boolean(todo.completedAt) && toDateKey(new Date(todo.completedAt)) === today;
+  const due = getDue(todo);
+  return due !== null && due <= today;
+}
+
+// ===== 반복 =====
+// 반복 주기만큼 한 번 뒤의 날짜를 구한다. 매월은 원래 날짜(repeatDay)를 지키되 짧은 달은 말일로 맞춘다.
+function stepRepeatDate(date, repeat, repeatDay) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  if (repeat === 'monthly') {
+    const lastDay = new Date(year, month + 2, 0).getDate();
+    return new Date(year, month + 1, Math.min(repeatDay || date.getDate(), lastDay));
+  }
+  const next = new Date(year, month, date.getDate() + (repeat === 'weekly' ? 7 : 1));
+  const isWeekend = next.getDay() === 0 || next.getDay() === 6;
+  return repeat === 'weekdays' && isWeekend ? stepRepeatDate(next, repeat, repeatDay) : next;
+}
+
+// 다음 마감일을 구한다. 밀린 반복은 건너뛰고 오늘 이후의 첫 날짜로 잡는다.
+function getNextDue(todo) {
+  const today = getDateKeyFromToday(0);
+  let date = parseDateKey(getDue(todo));
+  do {
+    date = stepRepeatDate(date, todo.repeat, todo.repeatDay);
+  } while (toDateKey(date) <= today);
+  return toDateKey(date);
+}
+
+// 반복 할 일을 완료하면 다음 차례를 만든다.
+// id를 날짜로 정해, 두 기기에서 같은 항목을 완료해도 다음 차례가 두 개 생기지 않게 한다.
+function createNextRepeat(todo) {
+  if (!REPEAT_LABELS[todo.repeat] || !getDue(todo)) return;
+
+  const due = getNextDue(todo);
+  const id = `${String(todo.id).split('~')[0]}~${due}`;
+  todo.nextId = id;
+  if (state.todos.some((t) => t.id === id)) return;
+  state.todos.unshift({
+    ...todo,
+    id,
+    due,
+    completed: false,
+    createdAt: Date.now(),
+    completedAt: null,
+    order: getOrderKey(todo),
+    nextId: null,
+  });
+}
+
+// 완료를 취소하면 그때 만들어 둔 다음 차례(아직 완료 전)를 함께 거둔다.
+function removeNextRepeat(todo) {
+  if (!todo.nextId) return;
+  state.todos = state.todos.filter((t) => t.id !== todo.nextId || t.completed);
+  todo.nextId = null;
+}
+
 // ===== 할 일 추가 =====
 // 새 할 일을 생성해 배열 맨 앞에 추가한다.
-function addTodo(title, category) {
+function addTodo(title, category, { due = null, important = false } = {}) {
   const todo = {
     id: generateId(),
     title,
@@ -1018,6 +1224,8 @@ function addTodo(title, category) {
     completed: false,
     createdAt: Date.now(),
     completedAt: null,
+    due,
+    important,
   };
   state.todos.unshift(todo);
   saveState();
@@ -1031,6 +1239,8 @@ function toggleTodo(id) {
 
   todo.completed = !todo.completed;
   todo.completedAt = todo.completed ? Date.now() : null;
+  if (todo.completed) createNextRepeat(todo);
+  else removeNextRepeat(todo);
   lastToggledId = id;
   saveState();
   render();
@@ -1047,6 +1257,74 @@ function cycleCategory(id) {
   todo.category = CATEGORY_ORDER[nextIndex];
   saveState();
   render();
+}
+
+// ===== 중요 표시 / 날짜·반복 =====
+// 중요 표시를 켜고 끈다.
+function toggleImportant(id) {
+  const todo = state.todos.find((t) => t.id === id);
+  if (!todo) return;
+
+  todo.important = !todo.important;
+  saveState();
+  render();
+}
+
+// 마감일과 반복을 저장한다. 반복만 고르고 날짜를 비우면 오늘부터 시작한다.
+function setSchedule(id, due, repeat) {
+  const todo = state.todos.find((t) => t.id === id);
+  if (!todo) return;
+
+  const isRepeating = Boolean(REPEAT_LABELS[repeat]);
+  todo.due = due || (isRepeating ? getDateKeyFromToday(0) : null);
+  todo.repeat = isRepeating ? repeat : null;
+  todo.repeatDay = repeat === 'monthly' ? parseDateKey(todo.due).getDate() : null;
+  saveState();
+  render();
+}
+
+// ===== 순서 변경 =====
+// 정렬 기준값. 값이 클수록 위에 온다. 직접 옮긴 적이 없으면 생성 시각을 쓴다.
+function getOrderKey(todo) {
+  return typeof todo.order === 'number' ? todo.order : todo.createdAt;
+}
+
+// 미완료 항목을 다른 항목(targetId)의 바로 위나 아래로 옮긴다.
+function moveTodo(id, targetId, isAfter) {
+  const todo = state.todos.find((t) => t.id === id);
+  const others = sortTodos(state.todos.filter((t) => !t.completed && t.id !== id));
+  const targetIndex = others.findIndex((t) => t.id === targetId);
+  if (!todo || targetIndex === -1) return;
+
+  const insertIndex = targetIndex + (isAfter ? 1 : 0);
+  others.splice(insertIndex, 0, todo);
+  todo.order = getOrderBetween(others[insertIndex - 1], others[insertIndex + 1]);
+  if (todo.order === null) renumberOrder(others);
+  saveState();
+  render();
+}
+
+// 위아래 항목 사이에 들어갈 기준값을 구한다. 사이에 남은 간격이 없으면 null.
+function getOrderBetween(upper, lower) {
+  if (!upper) return Math.max(Date.now(), getOrderKey(lower) + 1);
+  if (!lower) return getOrderKey(upper) - 1000;
+  const middle = (getOrderKey(upper) + getOrderKey(lower)) / 2;
+  return middle < getOrderKey(upper) && middle > getOrderKey(lower) ? middle : null;
+}
+
+// 간격이 바닥났을 때 현재 순서대로 기준값을 넉넉하게 다시 매긴다.
+function renumberOrder(todos) {
+  const top = Date.now();
+  todos.forEach((todo, index) => {
+    todo.order = top - index * 1000;
+  });
+}
+
+// 화면에 보이는 미완료 목록에서 한 칸 위(-1)나 아래(1)로 옮긴다. 키보드 조작용이다.
+function moveTodoByStep(id, step) {
+  const visible = sortTodos(getFilteredTodos()).filter((t) => !t.completed);
+  const target = visible[visible.findIndex((t) => t.id === id) + step];
+  if (target) moveTodo(id, target.id, step > 0);
 }
 
 // ===== 인라인 수정 =====
@@ -1131,8 +1409,9 @@ function undoDelete() {
 }
 
 // ===== 필터링 / 정렬 / 진행률 계산 =====
-// 카테고리 필터와 상태 필터를 교집합(AND)으로 적용한다.
+// 보기·카테고리·상태 필터와 검색어를 교집합(AND)으로 적용한다.
 function getFilteredTodos() {
+  const query = state.searchQuery.trim().toLowerCase();
   return state.todos.filter((todo) => {
     const matchesCategory =
       state.filters.category === 'all' || todo.category === state.filters.category;
@@ -1140,21 +1419,30 @@ function getFilteredTodos() {
       state.filters.status === 'all' ||
       (state.filters.status === 'active' && !todo.completed) ||
       (state.filters.status === 'completed' && todo.completed);
-    return matchesCategory && matchesStatus;
+    const matchesQuery = todo.title.toLowerCase().includes(query);
+    return matchesCategory && matchesStatus && matchesQuery && matchesView(todo, state.filters.view);
   });
+}
+
+// 항목이 선택한 보기(모든 할 일/오늘/중요)에 해당하는지 확인한다.
+function matchesView(todo, view) {
+  if (view === 'today') return isTodayTodo(todo);
+  if (view === 'important') return Boolean(todo.important);
+  return true;
 }
 
 // 원본 배열(state.todos)은 생성 순서를 유지하고, 화면에 보여줄 때만 정렬한다.
 function sortTodos(todos) {
   return [...todos].sort((a, b) => {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    return b.createdAt - a.createdAt;
+    return getOrderKey(b) - getOrderKey(a) || String(b.id).localeCompare(String(a.id));
   });
 }
 
 // 완료/전체 개수와 백분율(0으로 나누기 방지 포함)을 계산한다.
+// 내일 이후로 예정된 일은 아직 할 때가 아니므로 뺀다. (반복 할 일의 다음 차례 때문에 100%가 안 되는 것도 막는다)
 function calcProgress(todos) {
-  const total = todos.length;
+  const total = todos.filter((t) => !isUpcoming(t)).length;
   const done = todos.filter((t) => t.completed).length;
   const percent = total === 0 ? 0 : Math.floor((done / total) * 100);
   return { total, done, percent };
@@ -1173,10 +1461,7 @@ function getCategoryCounts() {
 function calcCategoryBreakdown() {
   return CATEGORIES.map((cat) => {
     const todosInCategory = state.todos.filter((t) => t.category === cat.value);
-    const total = todosInCategory.length;
-    const done = todosInCategory.filter((t) => t.completed).length;
-    const percent = total === 0 ? 0 : Math.floor((done / total) * 100);
-    return { ...cat, total, done, percent };
+    return { ...cat, ...calcProgress(todosInCategory) };
   });
 }
 
@@ -1190,12 +1475,30 @@ function renderProgress() {
   const textEl = document.getElementById('progress-text');
   const celebrateEl = document.getElementById('progress-celebrate');
 
-  fillEl.style.width = `${percent}%`;
+  fillEl.style.strokeDashoffset = String(100 - percent); // 원 둘레를 100으로 본다(pathLength)
   barEl.setAttribute('aria-valuenow', String(percent));
-  textEl.textContent = `완료 ${done} / 전체 ${total} (${percent}%)`;
+  if (percent === 100 && shownPercent < 100 && lastToggledId) playCelebration(barEl);
+  animatePercent(document.getElementById('progress-percent'), shownPercent, percent);
+  shownPercent = percent;
+  textEl.textContent = `완료 ${done} / 전체 ${total}`;
+  document.getElementById('progress-note').textContent = getProgressNote();
   celebrateEl.classList.toggle('hidden', !(total > 0 && percent === 100));
 
   renderCategoryProgress();
+}
+
+// 진행률 아래에 오늘 남은 일·지난 일·예정된 일의 개수를 한 줄로 요약한다. 0개인 것은 뺀다.
+function getProgressNote() {
+  const today = getDateKeyFromToday(0);
+  const activeDues = state.todos.filter((t) => !t.completed && getDue(t)).map(getDue);
+  return [
+    ['오늘', activeDues.filter((due) => due === today).length],
+    ['지남', activeDues.filter((due) => due < today).length],
+    ['예정', activeDues.filter((due) => due > today).length],
+  ]
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${label} ${count}`)
+    .join(' · ');
 }
 
 // 카테고리별 진행률을 가로 막대 차트 형태(라벨·개수·퍼센트 + 막대)로 그린다.
@@ -1246,6 +1549,11 @@ function renderCategoryProgress() {
     barFillEl.style.width = `${cat.percent}%`;
     barFillEl.style.backgroundColor = cat.color;
     barEl.appendChild(barFillEl);
+    const fromPercent = shownCategoryPercents[cat.value] || 0;
+    if (fromPercent !== cat.percent) {
+      playAnimation(barFillEl, [{ width: `${fromPercent}%` }, { width: `${cat.percent}%` }], 400);
+    }
+    shownCategoryPercents[cat.value] = cat.percent;
 
     itemEl.appendChild(barEl);
     listEl.appendChild(itemEl);
@@ -1256,6 +1564,14 @@ function renderCategoryProgress() {
 function getStatusCounts() {
   const done = state.todos.filter((t) => t.completed).length;
   return { all: state.todos.length, active: state.todos.length - done, completed: done };
+}
+
+// 보기 탭에 표시할 개수. 아직 남은 일만 센다.
+function getViewCounts() {
+  const active = state.todos.filter((t) => !t.completed);
+  return Object.fromEntries(
+    VALID_VIEW_FILTERS.map((view) => [view, active.filter((t) => matchesView(t, view)).length])
+  );
 }
 
 // 필터 버튼 내부(카테고리 점 · 라벨 · 개수 배지)를 DOM으로 조립한다.
@@ -1286,29 +1602,123 @@ function renderFilters() {
   const counts = getCategoryCounts();
   const statusCounts = getStatusCounts();
 
+  const viewCounts = getViewCounts();
+  for (const btnEl of document.querySelectorAll('#view-filters .filter-btn')) {
+    const value = btnEl.dataset.value;
+    renderFilterBtnContent(btnEl, VIEW_FILTER_LABELS[value], viewCounts[value], null);
+    setFilterBtnState(btnEl, state.filters.view === value, viewCounts[value]);
+  }
+
   const categoryGroupEl = document.getElementById('category-filters');
   for (const btnEl of categoryGroupEl.querySelectorAll('.filter-btn')) {
     const value = btnEl.dataset.value;
     const label = value === 'all' ? '전체' : getCategoryInfo(value).label;
     const dotColor = value === 'all' ? null : getCategoryInfo(value).color;
     renderFilterBtnContent(btnEl, label, counts[value], dotColor);
-    btnEl.classList.toggle('active', state.filters.category === value);
-    btnEl.classList.toggle('is-empty', counts[value] === 0);
+    setFilterBtnState(btnEl, state.filters.category === value, counts[value]);
   }
 
   const statusGroupEl = document.getElementById('status-filters');
   for (const btnEl of statusGroupEl.querySelectorAll('.filter-btn')) {
     const value = btnEl.dataset.value;
     renderFilterBtnContent(btnEl, STATUS_FILTER_LABELS[value], statusCounts[value], null);
-    btnEl.classList.toggle('active', state.filters.status === value);
-    btnEl.classList.toggle('is-empty', statusCounts[value] === 0);
+    setFilterBtnState(btnEl, state.filters.status === value, statusCounts[value]);
   }
 }
 
-// 할 일 한 항목의 DOM 요소(체크박스/제목·수정입력/배지/수정·삭제 버튼)를 만든다.
+// 필터 버튼의 선택 여부와 빈 상태를 표시한다.
+function setFilterBtnState(btnEl, isActive, count) {
+  btnEl.classList.toggle('active', isActive);
+  btnEl.classList.toggle('is-empty', count === 0);
+  btnEl.setAttribute('aria-pressed', String(isActive));
+}
+
+// ===== 아이콘 / 버튼 만들기 =====
+// ICON_PATHS에 있는 선 아이콘을 SVG 요소로 만든다.
+function createIcon(name) {
+  const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svgEl.setAttribute('viewBox', '0 0 24 24');
+  svgEl.setAttribute('class', `icon icon-${name}`);
+  svgEl.setAttribute('aria-hidden', 'true');
+  const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  pathEl.setAttribute('d', ICON_PATHS[name]);
+  svgEl.appendChild(pathEl);
+  return svgEl;
+}
+
+// 할 일 항목 안에서 쓰는 아이콘 버튼을 만든다. 클릭은 목록의 이벤트 위임이 처리한다.
+function createItemBtn(todo, action, iconName, label) {
+  const btnEl = document.createElement('button');
+  btnEl.type = 'button';
+  btnEl.className = `item-btn ${action}-btn`;
+  btnEl.dataset.action = action;
+  btnEl.dataset.id = todo.id;
+  btnEl.title = label;
+  btnEl.setAttribute('aria-label', label);
+  btnEl.appendChild(createIcon(iconName));
+  return btnEl;
+}
+
+// 제목 아래 정보 줄(카테고리 배지 · 마감일 · 반복)을 만든다.
+function renderTodoMeta(todo) {
+  const metaEl = document.createElement('div');
+  metaEl.className = 'todo-meta';
+
+  const categoryInfo = getCategoryInfo(todo.category);
+  const badgeEl = document.createElement('button');
+  badgeEl.type = 'button';
+  badgeEl.className = 'category-badge';
+  badgeEl.textContent = categoryInfo.label;
+  badgeEl.style.setProperty('--category-color', categoryInfo.color);
+  badgeEl.dataset.action = 'cycle-category';
+  badgeEl.dataset.id = todo.id;
+  badgeEl.setAttribute('aria-label', `카테고리: ${categoryInfo.label} (클릭하여 변경)`);
+  metaEl.appendChild(badgeEl);
+
+  const due = getDue(todo);
+  if (due) {
+    const today = getDateKeyFromToday(0);
+    const dueEl = document.createElement('span');
+    dueEl.className = 'todo-due';
+    dueEl.classList.toggle('is-today', !todo.completed && due === today);
+    dueEl.classList.toggle('is-overdue', !todo.completed && due < today);
+    dueEl.append(createIcon('calendar'), formatDue(due, todo.completed));
+    metaEl.appendChild(dueEl);
+  }
+  if (REPEAT_LABELS[todo.repeat]) {
+    const repeatEl = document.createElement('span');
+    repeatEl.className = 'todo-repeat';
+    repeatEl.append(createIcon('repeat'), REPEAT_LABELS[todo.repeat]);
+    metaEl.appendChild(repeatEl);
+  }
+  return metaEl;
+}
+
+// 항목 오른쪽 버튼 묶음(중요/날짜/수정/삭제/순서)을 만든다. 순서 버튼은 미완료 항목에만 있다.
+function renderTodoActions(todo) {
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'todo-actions';
+
+  const starEl = createItemBtn(todo, 'important', 'star', '중요 표시');
+  starEl.classList.toggle('is-on', Boolean(todo.important));
+  starEl.setAttribute('aria-pressed', String(Boolean(todo.important)));
+  actionsEl.append(
+    starEl,
+    createItemBtn(todo, 'schedule', 'calendar', '날짜·반복 설정'),
+    createItemBtn(todo, 'edit', 'edit', '수정'),
+    createItemBtn(todo, 'delete', 'delete', '삭제')
+  );
+  if (!todo.completed) {
+    actionsEl.appendChild(createItemBtn(todo, 'drag', 'drag', '순서 변경 (끌거나 위·아래 화살표 키)'));
+  }
+  return actionsEl;
+}
+
+// 할 일 한 항목의 DOM 요소(체크박스 / 제목·수정입력 + 정보 줄 / 버튼 묶음)를 만든다.
 function renderTodoItem(todo) {
   const itemEl = document.createElement('li');
   itemEl.className = 'todo-item';
+  itemEl.classList.toggle('is-completed', todo.completed);
   itemEl.dataset.id = todo.id;
 
   // 체크박스 자체는 작게 유지하되, label로 감싸 터치 타겟을 44x44로 확보한다.
@@ -1343,33 +1753,11 @@ function renderTodoItem(todo) {
     titleAreaEl.textContent = todo.title;
   }
 
-  const categoryInfo = getCategoryInfo(todo.category);
-  const badgeEl = document.createElement('button');
-  badgeEl.type = 'button';
-  badgeEl.className = 'category-badge';
-  badgeEl.textContent = categoryInfo.label;
-  badgeEl.style.backgroundColor = categoryInfo.color;
-  badgeEl.dataset.action = 'cycle-category';
-  badgeEl.dataset.id = todo.id;
-  badgeEl.setAttribute('aria-label', `카테고리: ${categoryInfo.label} (클릭하여 변경)`);
+  const bodyEl = document.createElement('div');
+  bodyEl.className = 'todo-body';
+  bodyEl.append(titleAreaEl, renderTodoMeta(todo));
 
-  const editEl = document.createElement('button');
-  editEl.type = 'button';
-  editEl.className = 'edit-btn';
-  editEl.textContent = '✏️';
-  editEl.dataset.action = 'edit';
-  editEl.dataset.id = todo.id;
-  editEl.setAttribute('aria-label', '수정');
-
-  const deleteEl = document.createElement('button');
-  deleteEl.type = 'button';
-  deleteEl.className = 'delete-btn';
-  deleteEl.textContent = '🗑';
-  deleteEl.dataset.action = 'delete';
-  deleteEl.dataset.id = todo.id;
-  deleteEl.setAttribute('aria-label', '삭제');
-
-  itemEl.append(checkboxWrapEl, titleAreaEl, badgeEl, editEl, deleteEl);
+  itemEl.append(checkboxWrapEl, bodyEl, renderTodoActions(todo));
   return itemEl;
 }
 
@@ -1411,11 +1799,125 @@ function renderList() {
   }
 }
 
+// ===== 움직임 효과 =====
+// 효과는 다시 그린 뒤 위에 얹는 장식이다. 실행되지 않아도 화면 내용은 항상 최종 상태다.
+// 기기에서 '동작 줄이기'를 켰거나 화면이 보이지 않으면 실행하지 않는다.
+function canAnimate() {
+  return !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// 요소에 짧은 움직임을 한 번 재생한다. 재생하지 않으면 null을 반환한다.
+function playAnimation(el, keyframes, duration) {
+  if (!canAnimate()) return null;
+  return el.animate(keyframes, { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+}
+
+// 다시 그리기 전 각 항목의 세로 위치를 기억한다.
+function captureItemPositions() {
+  const itemEls = document.querySelectorAll('#todo-list .todo-item');
+  return new Map([...itemEls].map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
+}
+
+// 자리가 바뀐 항목은 이전 위치에서 미끄러져 오고, 새로 나타난 항목은 부드럽게 떠오르게 한다.
+function animateListChange(previousTops) {
+  for (const el of document.querySelectorAll('#todo-list .todo-item')) {
+    const previousTop = previousTops.get(el.dataset.id);
+    if (previousTop === undefined) {
+      playAnimation(el, [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], 280);
+      continue;
+    }
+    const distance = previousTop - el.getBoundingClientRect().top;
+    if (Math.abs(distance) > 1) {
+      playAnimation(el, [{ transform: `translateY(${distance}px)` }, { transform: 'none' }], 360);
+    }
+  }
+}
+
+// 진행률 숫자를 이전 값에서 새 값까지 세어 올린다(또는 내린다).
+function animatePercent(el, from, to) {
+  el.dataset.target = String(to);
+  if (from === to || !canAnimate()) {
+    el.textContent = `${to}%`;
+    return;
+  }
+  const startedAt = performance.now();
+  const step = (now) => {
+    if (el.dataset.target !== String(to)) return; // 그사이 값이 또 바뀌었으면 새 움직임에 맡긴다.
+    const progress = Math.min(Math.max((now - startedAt) / 400, 0), 1);
+    el.textContent = `${Math.round(from + (to - from) * progress)}%`;
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// 모든 할 일을 끝냈을 때 진행률 원에서 작은 조각이 퍼져 나가게 한다.
+function playCelebration(originEl) {
+  if (!canAnimate()) return;
+  const rect = originEl.getBoundingClientRect();
+  const colors = ['#dfc48c', ...CATEGORIES.map((c) => c.color)];
+  const count = 28;
+  for (let i = 0; i < count; i += 1) {
+    const pieceEl = document.createElement('span');
+    pieceEl.className = 'celebrate-piece';
+    pieceEl.style.left = `${rect.left + rect.width / 2}px`;
+    pieceEl.style.top = `${rect.top + rect.height / 2}px`;
+    pieceEl.style.backgroundColor = colors[i % colors.length];
+    document.body.appendChild(pieceEl);
+
+    const angle = (i / count) * Math.PI * 2;
+    const distance = 70 + Math.random() * 90;
+    const x = Math.cos(angle) * distance;
+    const y = Math.sin(angle) * distance;
+    playAnimation(
+      pieceEl,
+      [
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+        { transform: `translate(${x}px, ${y + 30}px) rotate(${angle * 200}deg) scale(0.3)`, opacity: 0 },
+      ],
+      1100
+    ).onfinish = () => pieceEl.remove();
+  }
+}
+
+// 목록을 다시 그리기 전, 키보드 포커스가 있던 항목과 버튼을 기억한다.
+function captureListFocus() {
+  const activeEl = document.activeElement;
+  const itemEl = activeEl && activeEl.closest('#todo-list .todo-item');
+  if (!itemEl) return null;
+  const index = [...itemEl.parentElement.children].indexOf(itemEl);
+  return { id: itemEl.dataset.id, action: activeEl.dataset.action || 'edit', index };
+}
+
+// 다시 그린 목록에서 포커스를 되돌린다.
+// 체크·삭제로 항목이 옮겨지거나 사라졌으면 같은 자리의 항목으로 가서 이어서 처리할 수 있게 한다.
+function restoreListFocus(focus) {
+  if (!focus || state.editingId) return;
+  const itemEls = [...document.querySelectorAll('#todo-list .todo-item')];
+  const sameEl = focus.id === lastToggledId ? null : itemEls.find((el) => el.dataset.id === focus.id);
+  const itemEl = sameEl || itemEls[Math.min(focus.index, itemEls.length - 1)];
+  const targetEl = itemEl && itemEl.querySelector(`[data-action="${focus.action}"]`);
+  if (targetEl) targetEl.focus({ preventScroll: true });
+}
+
+// 헤더에 오늘 날짜를 표시한다.
+function renderTodayLabel() {
+  document.getElementById('today-label').textContent = new Date().toLocaleDateString('ko-KR', {
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
+}
+
 // 진행률·필터·목록을 이 순서로 전부 다시 그리는 유일한 렌더링 진입점이다.
 function render() {
+  const focus = captureListFocus();
+  const previousTops = captureItemPositions();
+  renderTodayLabel();
   renderProgress();
   renderFilters();
   renderList();
+  restoreListFocus(focus);
+  animateListChange(previousTops);
   lastToggledId = null; // 체크 애니메이션은 한 번만 재생되도록 매 렌더 후 초기화한다.
 }
 
@@ -1432,7 +1934,19 @@ function showUndoToast(todo, index) {
   const toastEl = document.getElementById('toast');
   const messageEl = document.getElementById('toast-message');
   messageEl.textContent = '삭제되었습니다.';
+  document.getElementById('toast-undo-btn').classList.remove('hidden');
   toastEl.classList.remove('hidden');
+}
+
+// 실행 취소 없이 짧은 안내만 토스트로 보여준다. 삭제 취소를 기다리는 중이면 방해하지 않는다.
+function showNotice(message) {
+  if (pendingDelete) return;
+  document.getElementById('toast-message').textContent = message;
+  document.getElementById('toast-undo-btn').classList.add('hidden');
+  document.getElementById('toast').classList.remove('hidden');
+  setTimeout(() => {
+    if (!pendingDelete) hideToast();
+  }, UNDO_DURATION_MS);
 }
 
 // 삭제 취소 토스트를 숨긴다.
@@ -1456,6 +1970,27 @@ function showInputError(inputEl) {
 }
 
 // ===== 이벤트 등록 =====
+// 앱을 열면 바로 입력할 수 있게 한다. 터치 기기에서는 키보드가 화면을 가리므로 하지 않는다.
+function focusAddInput() {
+  if (!state.user || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.getElementById('add-input').focus();
+}
+
+// 추가 폼의 중요 버튼을 state에 맞춘다.
+function renderAddFormImportant() {
+  const btnEl = document.getElementById('add-important');
+  btnEl.classList.toggle('is-on', state.addForm.isImportant);
+  btnEl.setAttribute('aria-pressed', String(state.addForm.isImportant));
+}
+
+// 추가 폼에서 고른 날짜·중요 값을 읽는다.
+// '오늘'이나 '중요' 보기에서 추가한 일이 바로 화면에서 사라지지 않도록 그 보기에 맞는 값을 채운다.
+function readAddFormOptions() {
+  const { view } = state.filters;
+  const due = document.getElementById('add-due').value || (view === 'today' ? getDateKeyFromToday(0) : null);
+  return { due, important: state.addForm.isImportant || view === 'important' };
+}
+
 // 추가 폼 제출(Enter 또는 버튼 클릭)을 처리한다.
 function setupAddFormEvents() {
   const formEl = document.getElementById('add-form');
@@ -1470,6 +2005,13 @@ function setupAddFormEvents() {
     renderAddFormCategory();
   });
 
+  const importantBtnEl = document.getElementById('add-important');
+  importantBtnEl.appendChild(createIcon('star'));
+  importantBtnEl.addEventListener('click', () => {
+    state.addForm.isImportant = !state.addForm.isImportant;
+    renderAddFormImportant();
+  });
+
   inputEl.addEventListener('input', renderAddFormCategory);
   document.getElementById('category-suggestion-apply').addEventListener('click', applyCategorySuggestion);
 
@@ -1482,7 +2024,10 @@ function setupAddFormEvents() {
       return;
     }
 
-    addTodo(title.trim(), categorySelectEl.value || 'work');
+    addTodo(title.trim(), categorySelectEl.value || 'work', readAddFormOptions());
+    document.getElementById('add-due').value = '';
+    state.addForm.isImportant = false;
+    renderAddFormImportant();
     inputEl.value = '';
     inputEl.focus();
     state.addForm.isCategoryManual = false; // 다음 입력을 위해 자동 분류를 다시 활성화한다.
@@ -1507,6 +2052,10 @@ function setupListEvents() {
       cycleCategory(id);
     } else if (action === 'edit') {
       startEditing(id);
+    } else if (action === 'important') {
+      toggleImportant(id);
+    } else if (action === 'schedule') {
+      openScheduleDialog(id);
     }
   });
 
@@ -1517,6 +2066,14 @@ function setupListEvents() {
 
     const itemEl = titleEl.closest('.todo-item');
     startEditing(itemEl.dataset.id);
+  });
+
+  // 순서 버튼에 포커스를 두고 위·아래 화살표 키를 누르면 한 칸씩 옮긴다.
+  listEl.addEventListener('keydown', (event) => {
+    const handleEl = event.target.closest('[data-action="drag"]');
+    if (!handleEl || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    moveTodoByStep(handleEl.dataset.id, event.key === 'ArrowUp' ? -1 : 1);
   });
 
   // 편집 중 Enter → 저장, Esc → 취소.
@@ -1544,11 +2101,111 @@ function setupListEvents() {
   });
 }
 
+// 순서 버튼을 마우스나 손가락으로 끌어 옮기는 이벤트를 목록 컨테이너에 연결한다.
+function setupDragEvents() {
+  const listEl = document.getElementById('todo-list');
+
+  listEl.addEventListener('pointerdown', (event) => {
+    const handleEl = event.target.closest('[data-action="drag"]');
+    if (!handleEl || event.button !== 0) return;
+    drag = { id: handleEl.dataset.id, targetId: null, isAfter: false };
+    listEl.setPointerCapture(event.pointerId);
+    handleEl.closest('.todo-item').classList.add('is-dragging');
+  });
+  listEl.addEventListener('pointermove', (event) => {
+    if (drag) updateDragTarget(event.clientX, event.clientY);
+  });
+  listEl.addEventListener('pointerup', finishDrag);
+  listEl.addEventListener('pointercancel', () => {
+    if (drag) drag.targetId = null;
+    finishDrag();
+  });
+}
+
+// 포인터 아래의 항목을 찾아 놓일 위치를 선으로 표시한다. 화면 끝에 닿으면 스크롤한다.
+// 끄는 중의 표시는 데이터가 아니라 임시 효과라 클래스만 바꾸고, 놓을 때 전체를 다시 그린다.
+function updateDragTarget(x, y) {
+  const edge = 60;
+  if (y < edge) window.scrollBy(0, -12);
+  else if (y > window.innerHeight - edge) window.scrollBy(0, 12);
+
+  const hoveredEl = document.elementFromPoint(x, y);
+  const itemEl = hoveredEl && hoveredEl.closest('#todo-list .todo-item:not(.is-completed)');
+  if (!itemEl) return;
+
+  clearDropMarks();
+  if (itemEl.dataset.id === drag.id) {
+    drag.targetId = null;
+    return;
+  }
+  const rect = itemEl.getBoundingClientRect();
+  drag.targetId = itemEl.dataset.id;
+  drag.isAfter = y > rect.top + rect.height / 2;
+  itemEl.classList.add(drag.isAfter ? 'drop-after' : 'drop-before');
+}
+
+// 놓일 위치 표시를 지운다.
+function clearDropMarks() {
+  for (const el of document.querySelectorAll('.drop-before, .drop-after')) {
+    el.classList.remove('drop-before', 'drop-after');
+  }
+}
+
+// 끌기를 마치고 순서를 반영한다. 옮길 곳이 없으면 원래대로 다시 그린다.
+function finishDrag() {
+  if (!drag) return;
+  const { id, targetId, isAfter } = drag;
+  drag = null;
+  if (targetId) moveTodo(id, targetId, isAfter);
+  else render();
+}
+
+// ===== 날짜·반복 설정 창 =====
+// 선택한 항목의 현재 값을 채워 설정 창을 연다.
+function openScheduleDialog(id) {
+  const todo = state.todos.find((t) => t.id === id);
+  if (!todo) return;
+
+  state.schedulingId = id;
+  document.getElementById('schedule-title').textContent = todo.title;
+  document.getElementById('schedule-due').value = getDue(todo) || '';
+  document.getElementById('schedule-repeat').value = REPEAT_LABELS[todo.repeat] ? todo.repeat : '';
+  document.getElementById('schedule-dialog').showModal();
+}
+
+// 설정 창의 빠른 날짜 버튼·저장·취소 이벤트를 연결한다.
+function setupScheduleEvents() {
+  const dialogEl = document.getElementById('schedule-dialog');
+  const dueEl = document.getElementById('schedule-due');
+  const repeatEl = document.getElementById('schedule-repeat');
+
+  document.getElementById('schedule-quick').addEventListener('click', (event) => {
+    const btnEl = event.target.closest('[data-days]');
+    if (!btnEl) return;
+    const isClear = btnEl.dataset.days === '';
+    dueEl.value = isClear ? '' : getDateKeyFromToday(Number(btnEl.dataset.days));
+    if (isClear) repeatEl.value = ''; // 날짜가 없으면 반복할 기준도 없다.
+  });
+  document.getElementById('schedule-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const id = state.schedulingId;
+    dialogEl.close();
+    setSchedule(id, dueEl.value, repeatEl.value);
+  });
+  document.getElementById('schedule-cancel-btn').addEventListener('click', () => dialogEl.close());
+}
+
+// 검색창에 입력할 때마다 목록을 거른다.
+function setupSearchEvents() {
+  document.getElementById('search-input').addEventListener('input', (event) => {
+    state.searchQuery = event.target.value;
+    render();
+  });
+}
+
 // 필터 그룹 전체에 리스너 하나만 걸고, data-filter-type/data-value로 분기하는 이벤트 위임.
 function setupFilterEvents() {
-  const filtersEl = document.getElementById('filters');
-
-  filtersEl.addEventListener('click', (event) => {
+  document.getElementById('app').addEventListener('click', (event) => {
     const btnEl = event.target.closest('.filter-btn');
     if (!btnEl) return;
 
@@ -1624,6 +2281,9 @@ function setupClassifySettingsEvents() {
 function setupEvents() {
   setupAddFormEvents();
   setupListEvents();
+  setupDragEvents();
+  setupScheduleEvents();
+  setupSearchEvents();
   setupClearCompletedEvents();
   setupToastEvents();
   setupFilterEvents();
@@ -1654,13 +2314,16 @@ function init() {
   loadCachedTodos();
   renderAuthView();
   render();
+  focusAddInput();
   restoreSession(); // 네트워크 작업이라 await 없이 fire-and-forget으로 실행한다.
 }
 
 // 이메일 인증 링크로 돌아왔는지 확인하고, 로그인 상태면 클라우드 데이터를 불러온다.
 async function restoreSession() {
   try {
-    if (await consumeAuthRedirect()) {
+    const linkType = await consumeAuthRedirect();
+    if (linkType) {
+      if (linkType === 'recovery') document.getElementById('password-dialog').showModal();
       await startUserSession();
       return;
     }
